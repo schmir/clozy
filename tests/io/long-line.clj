@@ -1,0 +1,6 @@
+(def l (read-line))
+(println (count l) (subs l 0 3) (subs l (- (count l) 3)))
+(gc)
+(println (read-line))
+(println (count (read-line)))
+(println (read-line))

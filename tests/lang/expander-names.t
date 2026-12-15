@@ -1,0 +1,49 @@
+  $ . "$TESTDIR/../setup.sh"
+
+The expander writes the names of some functions and forms into the code
+that it makes of a pattern and of a syntax-quote. A local with one of these
+names must not hide them there.
+
+  $ cat > test.clj <<'EOF'
+  > (println (let [get 5 nth 6 {:keys [x]} {:x 1} [a b] [7 8]] [get nth x a b]))
+  > (println (let [list 1 concat 2 seq 3 vec 4 xs [5 6]] `(a ~list ~@xs)))
+  > (println (let [list 1 concat 2 seq 3 vec 4 xs [5 6]] `[a ~vec ~@xs]))
+  > (println (let [let 5 quote 6 {:keys [x]} {:x 3}] `(a ~let ~quote ~x)))
+  > (println ((fn [get nth {:keys [x]} [y]] [get nth x y]) 1 2 {:x 3} [4]))
+  > (println (loop [nthnext [1 2 3] acc 0] (let [[a & r] nthnext] (if a (recur r (+ acc a)) acc))))
+  > (println (loop [[a & get] [1 2 3] nth 0] (if a (recur get (+ nth a)) nth)))
+  > (println (try (throw [7]) (catch nth (let [[a] nth] a))))
+  > (println (try (throw {:k 8}) (catch get (let [{:keys [k]} get] k))))
+  > (println ((fn seq [n] (if (< n 1) 0 (+ n (seq (- n 1))))) 3))
+  > (println ((fn vec ([] 0) ([n] (if (< n 1) 0 (+ n (vec (- n 1)))))) 3))
+  > (println ((fn nth [[a]] a) [1]))
+  > (println (let [get {:a 1}] (get :a)))
+  > EOF
+  $ clozy run test.clj
+  [5 6 1 7 8]
+  (a 1 5 6)
+  [a 4 5 6]
+  (a 5 6 3)
+  [1 2 3 4]
+  6
+  6
+  7
+  8
+  6
+  6
+  1
+  1
+
+A name that the namespace defines is not the function that the expander
+wrote.
+
+  $ cat > test.clj <<'EOF'
+  > (ns app)
+  > (defn concat [a b] :mine)
+  > (defn seq [x] :mine)
+  > (println `(a ~@[1 2] b))
+  > (println (let [[a & more] [1 2 3]] [a more]))
+  > EOF
+  $ clozy run test.clj
+  (a 1 2 b)
+  [1 (2 3)]

@@ -1,0 +1,11 @@
+*.t.err
+.direnv/
+.envrc
+.pytest_cache/
+.venv/
+.zig-cache/
+__pycache__/
+dist/
+out/
+zig-out/
+zig-pkg/

@@ -1,0 +1,19 @@
+# Tracks the tools the tests run with. clozy itself is not a Python
+# project, and nothing here builds or installs code.
+
+[project]
+name = "clozy-tests"
+version = "0"
+requires-python = ">=3.13"
+dependencies = [
+    "prysk==0.20.0",
+    "pytest==9.2.0",
+    "pytest-prysk==0.4.0",
+    "pytest-xdist==3.8.0",
+]
+classifiers = [
+  "Private :: Do Not Upload", # Prevent uploads to PyPI
+]
+
+[tool.uv]
+package = false

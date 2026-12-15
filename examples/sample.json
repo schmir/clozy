@@ -1,0 +1,11 @@
+{
+  "name": "clozy",
+  "description": "A Clojure-like language on wasm3 — café 日本",
+  "tags": ["lisp", "wasm", "small"],
+  "stable": false,
+  "version": {"major": 0, "minor": 1, "patch": 0},
+  "ratio": 0.75,
+  "limits": [1, 2.5, -3, 1e3, null, true],
+  "empty": {"object": {}, "array": []},
+  "parent": null
+}

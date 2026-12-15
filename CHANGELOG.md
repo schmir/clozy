@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to clozy are in this file.
+
+## 0.1.0 - 2026-12-15
+
+- A compiler for a Clojure-like language that runs programs on a register VM
+  with tail-call threaded dispatch.
+- `clozy build` packs a program into one standalone executable. It can build
+  for other platforms (`--target`) and can include the compiler
+  (`--with-compiler`) so that the program can use `load-file`.
+- A read-eval-print loop (`clozy` with no file), `-e` to evaluate
+  expressions, and `#!/usr/bin/env clozy` scripts.
+- `*command-line-args*` for the arguments after the file.
+- Most of `clojure.core`: transducers, sets, multimethods, hierarchies,
+  protocols, `deftype`, `reify` and `:pre`/`:post` maps.
+- Regular expressions with a linear-time engine.
+- Green threads and channels.
+- Host functions for files, child processes, signals, time, and environment.
+- Bundled libraries: `babashka.fs`, `babashka.cli`, `clojure.test`,
+  `clojure.data.json`, `clojure.edn`, `clojure.math`, `clojure.set`,
+  `clozy.io`, `clozy.process` and `clozy.signal`.
+- Stack traces for uncaught errors.
+- Support for macOS, Linux and the BSDs on x86-64 and ARM64.

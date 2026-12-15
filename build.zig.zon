@@ -1,0 +1,23 @@
+.{
+    .name = .clozy,
+    // Semantic Version (https://semver.org/).
+    // Release commits use "X.Y.Z"; development commits use "X.Y.Z-dev" and
+    // build.zig appends the git commit count and short hash automatically.
+    .version = "0.1.0-dev",
+    .fingerprint = 0xd6c266c293ccb663, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .zoptia0regex = .{
+            .url = "https://github.com/zoptia/zoptia0regex/archive/a8127d6cc368f40f5d60a12c9ce1d62506d4f3ae.tar.gz",
+            .hash = "zoptia0regex-0.8.1-Dssccb2zDACaEgMD2bN04c0Z3GBcACrQBxFn_oZnbl6K",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "install.sh",
+        "LICENSE",
+        "THIRD-PARTY-NOTICES.md",
+    },
+}

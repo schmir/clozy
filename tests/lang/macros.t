@@ -1,0 +1,25 @@
+  $ . "$TESTDIR/../setup.sh"
+
+User macros and syntax-quote.
+
+  $ cat > test.clj <<'EOF'
+  > (defmacro unless [test & body] `(if ~test nil (do ~@body)))
+  > (defmacro swap2 [a b] `(let [t# ~a] [~b t#]))
+  > (defmacro twice [form] `(do ~form ~form))
+  > (println (unless false 1 2) (unless true 1) (swap2 1 2))
+  > (twice (println "hi"))
+  > (let [t# 5] (println (swap2 t# 7)))
+  > EOF
+  $ clozy run test.clj
+  2 nil [2 1]
+  hi
+  hi
+  [7 5]
+
+  $ cat > test.clj <<'EOF'
+  > (defmacro my-or [& forms] (if (seq forms) `(let [v# ~(first forms)] (if v# v# (my-or ~@(rest forms)))) nil))
+  > (defmacro tags [& names] (vec (map keyword names)))
+  > (println (my-or nil false 3) (tags a b c))
+  > EOF
+  $ clozy run test.clj
+  3 [:a :b :c]

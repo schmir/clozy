@@ -1,0 +1,32 @@
+;; see https://github.com/kkinnear/zprint/issues/176 and
+;; https://github.com/cohesic/cohesic-xtdb/blob/main/.zprint.edn for some example configurations
+
+{:comment {:wrap? false}
+ :fn-map
+ {"->" :none
+  "->>" :none
+  "cond" [:pair-fn
+          {:pair {:flow? true :indent 2 :hang? false}
+           :pair-fn {:hang? false}}]
+  "def-" :arg1-body
+  "defmacro" "defn"
+  ;; The zprint default, but :respect-nl in :style moves the arglist
+  ;; of each method to a line of its own.
+  "defprotocol"
+  [:guided-body
+   {:style :defprotocolguide
+    :fn-map {:default-not-none
+             [:none
+              {:style :signature1
+               :list {:respect-nl? false}}]}}]
+  "with-temp-dir" :arg1-body}
+ :map {:comma? false}
+ :style [:community
+         :respect-bl
+         :respect-nl
+         :sort-require
+         :rod-compact]
+ :style-map {:rod-compact {:multi-arity-nl? false
+                           :one-line-ok? true
+                           :style-call :rod}}
+ :width 99}
