@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A -dev version counts the commits since the last tag.
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v31
+      - name: Set up the ci shell
+        run: nix develop .#ci --command true
+      # The version is the tag, which build.zig reads from git.
+      - name: Build the archive
+        run: nix develop .#ci --command just archive
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive
+          path: out/clozy-*.tar.xz
+          if-no-files-found: error
+
+  publish:
+    needs: archive
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: archive
+          path: dist
+      # A tag with a hyphen, such as v0.2.0-rc1, is a pre-release. GitHub's
+      # "latest release" skips those, so it keeps pointing at the last full
+      # release.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          flags=(--verify-tag --title "$GITHUB_REF_NAME" --generate-notes)
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" dist/*

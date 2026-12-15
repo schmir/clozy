@@ -63,7 +63,8 @@ VM code: protos (16-byte instructions), functions, constants, globals
   handler ends with a tail call (`@call(.always_tail, ...)`) to the next
   one. A slow path (not an integer, overflow, arity, a builtin as a value)
   is a separate handler, reached through a table in the VM, so a fast
-  handler needs no stack frame.
+  handler needs no stack frame. Debug builds use LLVM, because the
+  self-hosted x86_64 backend has no tail calls.
 - **Frames**: Registers of a function live on the stack of its green thread,
   in linear memory. A frame has three header words: return address, caller
   frame, closure.

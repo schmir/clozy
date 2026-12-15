@@ -1,22 +1,25 @@
 const std = @import("std");
 const manifest = @import("build.zig.zon");
 
-/// The version string for this build. `-Dversion` overrides it; otherwise
-/// `build.zig.zon` is the base. A `-dev` version gets the git commit distance
-/// and short hash appended (e.g. `0.1.0-dev.123+9c59772`) when `.git` is
-/// present in the package root; releases and tarball builds use the manifest
-/// version as-is.
+/// The version string for this build. `-Dversion` overrides it. Otherwise git
+/// is the source: the nearest tag `v<semver>` names the version. At the tag
+/// the version is the tag without the `v` (`0.1.0-rc1`). After it, the
+/// commit distance and the short hash follow (`0.1.0-rc1.3+9c59772`; for a
+/// tag without a pre-release part, `0.1.0+3.9c59772`, so that the string
+/// stays valid). Without git, or without such a tag, the version in
+/// `build.zig.zon` is the base, with the commit count and hash when git is
+/// there.
 fn resolveVersion(b: *std.Build) []const u8 {
-    if (b.option([]const u8, "version", "Override the version string (default: from build.zig.zon)")) |v| {
+    if (b.option([]const u8, "version", "Override the version string (default: from git tags)")) |v| {
         return v;
     }
     const base = manifest.version;
-    const semver = std.SemanticVersion.parse(base) catch
-        std.process.fatal("bad version in build.zig.zon: {s}", .{base});
-    const is_dev = if (semver.pre) |pre| std.mem.eql(u8, pre, "dev") else false;
-    if (!is_dev) return base;
 
     b.root.access(b.graph.io, ".git", .{}) catch return base;
+    // The result depends on the state of git, which the cache of the
+    // configuration does not track. Without this, a new tag or commit does
+    // not change the version, and the binaries stay as they were.
+    b.graph.poisonCache();
     var root_dir = b.root.openDir(b.graph.io, ".", .{}) catch return base;
     defer root_dir.close(b.graph.io);
     const run_opts: std.Build.RunOptions = .{
@@ -24,8 +27,8 @@ fn resolveVersion(b: *std.Build) []const u8 {
         .cwd = .{ .dir = root_dir },
     };
 
-    // Tagged history: `<tag>-<distance>-g<hash>` -> `<base>.<distance>+<hash>`.
-    switch (b.runFallible(&.{ "git", "describe", "--tags", "--long", "--abbrev=7" }, run_opts)) {
+    // `<tag>-<distance>-g<hash>`. Only tags of releases count.
+    switch (b.runFallible(&.{ "git", "describe", "--tags", "--long", "--abbrev=7", "--match", "v[0-9]*" }, run_opts)) {
         .success => |out| {
             const trimmed = std.mem.trim(u8, out, " \r\n\t");
             if (std.mem.lastIndexOfScalar(u8, trimmed, '-')) |last_dash| {
@@ -33,16 +36,19 @@ fn resolveVersion(b: *std.Build) []const u8 {
                 const hash = std.mem.trimStart(u8, trimmed[last_dash + 1 ..], "g");
                 if (std.mem.lastIndexOfScalar(u8, before_hash, '-')) |prev_dash| {
                     const distance = before_hash[prev_dash + 1 ..];
-                    if (distance.len > 0 and hash.len > 0) {
-                        return b.fmt("{s}.{s}+{s}", .{ base, distance, hash });
-                    }
+                    const tag = std.mem.trimStart(u8, before_hash[0..prev_dash], "v");
+                    if (std.SemanticVersion.parse(tag)) |semver| {
+                        if (std.mem.eql(u8, distance, "0")) return tag;
+                        if (semver.pre == null) return b.fmt("{s}+{s}.{s}", .{ tag, distance, hash });
+                        return b.fmt("{s}.{s}+{s}", .{ tag, distance, hash });
+                    } else |_| {}
                 }
             }
         },
         else => {},
     }
 
-    // No tags yet: count commits from root and read short HEAD hash.
+    // No release tag: count commits from root and read short HEAD hash.
     const count_res = b.runFallible(&.{ "git", "rev-list", "--count", "HEAD" }, run_opts);
     const hash_res = b.runFallible(&.{ "git", "rev-parse", "--short=7", "HEAD" }, run_opts);
     if (count_res == .success and hash_res == .success) {
@@ -173,9 +179,11 @@ fn addPrograms(
     addRegex(b, runtime_root, target, optimize);
     runtime_root.addOptions("build_options", options);
 
+    // The VM needs tail calls. The self-hosted x86_64 backend of a Debug
+    // build has none, so use LLVM on every target.
     return .{
-        .clozy = b.addExecutable(.{ .name = "clozy", .root_module = compiler_root }),
-        .clozy_rt = b.addExecutable(.{ .name = "clozy-rt", .root_module = runtime_root }),
+        .clozy = b.addExecutable(.{ .name = "clozy", .root_module = compiler_root, .use_llvm = true }),
+        .clozy_rt = b.addExecutable(.{ .name = "clozy-rt", .root_module = runtime_root, .use_llvm = true }),
     };
 }
 
@@ -183,6 +191,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const version = resolveVersion(b);
+    std.debug.print("clozy version {s}\n", .{version});
 
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
@@ -242,6 +251,7 @@ pub fn build(b: *std.Build) void {
     dist_step.dependOn(&b.addInstallFileWithDir(b.path("THIRD-PARTY-NOTICES.md"), .prefix, "THIRD-PARTY-NOTICES.md").step);
     dist_step.dependOn(&b.addInstallFileWithDir(b.path("LICENSE"), .prefix, "LICENSE").step);
 
-    const tests = b.addTest(.{ .root_module = programs.clozy.root_module });
+    // Same as the executables: LLVM, for the tail calls.
+    const tests = b.addTest(.{ .root_module = programs.clozy.root_module, .use_llvm = true });
     b.step("test", "Run unit tests").dependOn(&b.addRunArtifact(tests).step);
 }

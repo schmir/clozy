@@ -1,9 +1,8 @@
 .{
     .name = .clozy,
-    // Semantic Version (https://semver.org/).
-    // Release commits use "X.Y.Z"; development commits use "X.Y.Z-dev" and
-    // build.zig appends the git commit count and short hash automatically.
-    .version = "0.1.0-dev",
+    // Only the fallback for a build without git or without a release tag.
+    // The version of a release is its git tag (vX.Y.Z), which build.zig reads.
+    .version = "0.0.0-dev",
     .fingerprint = 0xd6c266c293ccb663, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
