@@ -502,7 +502,7 @@ Prefer the libraries below to the `os/` functions.
 | `clojure.math`      | `PI E sqrt floor ceil round nan? infinite?`                                                                              |
 | `clojure.edn`       | `read-string`, `read-all`                                                                                                |
 | `clojure.data.json` | `read-str`, `write-str`                                                                                                  |
-| `clojure.test`      | `deftest is are testing use-fixtures run-tests run-all-tests`, see below                                                 |
+| `clojure.test`      | `deftest deftest- with-test is are testing use-fixtures run-tests run-all-tests`, see below                              |
 | `clojure.core`      | The core functions: `clojure.core/inc` is `inc`.                                                                         |
 | `clojure.string`    | The `string` namespace.                                                                                                  |
 
@@ -783,12 +783,20 @@ reader. `(edn/read-string {:eof v} s)` gives `v` for empty text.
 - `(is (thrown? body...))` passes when the body throws. Every thrown value
   counts, because there are no classes: in `(thrown? Exception body)`, the
   class is ignored. A `thrown?` with a namespace, such as `p/thrown?`, works
-  too. There is no `thrown-with-msg?`.
+  too. `(thrown-with-msg? re body...)` also matches `re` against
+  `ex-message`.
+- `deftest-` is `deftest`. `(with-test (defn f ...) body...)` defines `f`
+  and registers a test of `f`.
 - `use-fixtures` takes `:once` or `:each` and functions of a function, as in
   Clojure.
-- `do-report` and `report` take a map with `:type` (`:pass`, `:fail` or
-  `:error`), `:message`, `:expected` and `:actual`. There is no
-  `assert-expr`.
+- `report` is a multimethod on `:type` (`:pass`, `:fail`, `:error`,
+  `:begin-test-ns`, `:summary`). Add a method with `defmethod` to change the
+  output. `do-report` calls it. A map has `:message`, `:expected` and
+  `:actual`.
+- There is no `assert-expr`. In Clojure it runs when a macro expands, but a
+  macro here sees only the core library, and a `defmethod` of the program
+  runs after `is` is expanded (ADR 0006). `is` handles `thrown?` and
+  `thrown-with-msg?` itself.
 - A report has no file and line.
 
 #### clojure.data.json

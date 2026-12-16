@@ -38,17 +38,36 @@
   (println "expected:" (pr-str (:expected m)))
   (println "  actual:" (pr-str (:actual m))))
 
+; Handle a report map. The :type of the map picks the method. Add methods with
+; defmethod to change the output.
+(defmulti report :type)
+
+(defmethod report :default [m] nil)
+
+(defmethod report :pass [m]
+  (inc-report-counter :pass))
+
+(defmethod report :fail [m]
+  (inc-report-counter :fail)
+  (print-problem "FAIL" m))
+
+(defmethod report :error [m]
+  (inc-report-counter :error)
+  (print-problem "ERROR" m))
+
+(defmethod report :begin-test-ns [m]
+  (println)
+  (println "Testing" (:ns m)))
+
+(defmethod report :summary [m]
+  (println)
+  (println "Ran" (:test m) "tests containing" (+ (:pass m) (:fail m) (:error m)) "assertions.")
+  (println (:fail m) "failures," (:error m) "errors."))
+
 ; A map with :type :pass, :fail or :error, and :message, :expected and :actual.
 (defn do-report [m]
-  (case (:type m)
-    :pass (inc-report-counter :pass)
-    :fail (do (inc-report-counter :fail) (print-problem "FAIL" m))
-    :error (do (inc-report-counter :error) (print-problem "ERROR" m))
-    nil)
+  (report m)
   nil)
-
-(defn report [m]
-  (do-report m))
 
 (defn register-test! [ns test-name f]
   (swap! tests conj {:ns ns :name test-name :fn f}))
@@ -68,9 +87,22 @@
   `(do (defn ~test-name [] ~@body nil)
        (register-test! ~(%compiler "ns" "") '~test-name ~test-name)))
 
+; Like deftest. There are no private vars, so the test is public.
+(defmacro deftest- [test-name & body]
+  `(do (defn ~test-name [] ~@body nil)
+       (register-test! ~(%compiler "ns" "") '~test-name ~test-name)))
+
+; (with-test (defn f ...) (is ...)) defines f and registers a test of f that
+; runs the body. The test has the name of the definition.
+(defmacro with-test [definition & body]
+  `(do ~definition
+       (register-test! ~(%compiler "ns" "") '~(second definition) (fn [] ~@body nil))))
+
 ; Check that form is true, report the result, and give the value of form.
 ; (thrown? body...) checks that the body throws. Any thrown value counts,
-; because clozy has no classes: a class as the first argument is ignored. A
+; because clozy has no classes: a class as the first argument is ignored.
+; (thrown-with-msg? re body...) also checks that re matches the message of
+; the thrown value (see ex-message). A
 ; call of a function, such as (= a b), reports its evaluated arguments, as
 ; in Clojure: actual: (not (= 1 2)).
 (defmacro is
@@ -79,6 +111,7 @@
    (let [head (when (seq? form) (first form))
          ; thrown?, t/thrown? or p/thrown?
          thrown? (and (symbol? head) (= (name head) "thrown?"))
+         thrown-msg? (and (symbol? head) (= (name head) "thrown-with-msg?"))
          function? (and (symbol? head)
                         (%compiler "resolve" (str head))
                         (not (%compiler "macro" (str head))))]
@@ -92,6 +125,23 @@
               nil
               (catch e#
                 (do-report {:type :pass :message ~msg :expected '~form :actual e#})
+                e#)))
+
+       thrown-msg?
+         (let [body (rest form)
+               ; an optional class comes first, then the pattern
+               body (if (and (next body) (symbol? (first body))) (rest body) body)
+               re (first body)
+               body (rest body)]
+           `(try
+              (do ~@body)
+              (do-report {:type :fail :message ~msg :expected '~form :actual nil})
+              nil
+              (catch e#
+                (let [m# (ex-message e#)]
+                  (if (and (string? m#) (re-find ~re m#))
+                    (do-report {:type :pass :message ~msg :expected '~form :actual e#})
+                    (do-report {:type :fail :message ~msg :expected '~form :actual e#})))
                 e#)))
 
        function?
@@ -174,8 +224,7 @@
 (defn run-namespaces [namespaces]
   (reset! counters {:test 0 :pass 0 :fail 0 :error 0})
   (doseq [ns (map str namespaces)]
-    (println)
-    (println "Testing" ns)
+    (report {:type :begin-test-ns :ns ns})
     (let [ts (filter (fn [t] (= ns (:ns t))) @tests)
           once (join-fixtures (get-in @fixtures [ns :once]))
           each (join-fixtures (get-in @fixtures [ns :each]))]
@@ -188,10 +237,9 @@
                       :actual e})))))
   (let [c @counters]
     (reset! counters nil)
-    (println)
-    (println "Ran" (:test c) "tests containing" (+ (:pass c) (:fail c) (:error c)) "assertions.")
-    (println (:fail c) "failures," (:error c) "errors.")
-    (assoc c :type :summary)))
+    (let [summary (assoc c :type :summary)]
+      (report summary)
+      summary)))
 
 ; Without arguments, run the tests of the namespace where run-tests is used.
 (defmacro run-tests [& namespaces]

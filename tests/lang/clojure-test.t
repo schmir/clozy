@@ -73,3 +73,45 @@ the namespace of the core functions.
   Ran 1 tests containing 1 assertions.
   0 failures, 0 errors.
   1
+
+thrown-with-msg?, with-test and deftest- work too.
+
+  $ cat > more.clj <<'EOF'
+  > (ns more (:require [clojure.test :as t :refer [deftest deftest- with-test is]]))
+  > (with-test (defn twice [x] (* 2 x))
+  >   (is (= 4 (twice 2))))
+  > (deftest- msg
+  >   (is (thrown-with-msg? Exception #"bo+m" (throw (ex-info "boom" {}))))
+  >   (is (thrown-with-msg? #"zzz" (throw (ex-info "boom" {}))))
+  >   (is (thrown-with-msg? #"x" (+ 1 1))))
+  > (t/run-tests)
+  > EOF
+  $ clozy run more.clj
+  
+  Testing more
+  
+  FAIL in (msg)
+  expected: (thrown-with-msg? (re-pattern "zzz") (throw (ex-info "boom" {})))
+    actual: {:message "boom", :data {}}
+  
+  FAIL in (msg)
+  expected: (thrown-with-msg? (re-pattern "x") (+ 1 1))
+    actual: nil
+  
+  Ran 2 tests containing 4 assertions.
+  2 failures, 0 errors.
+
+report is a multimethod on :type, so a program can add methods.
+
+  $ cat > rep.clj <<'EOF'
+  > (ns rep (:require [clojure.test :as t :refer [deftest is]]))
+  > (defmethod t/report :fail [m] (println "custom fail" (:expected m)))
+  > (defmethod t/report :summary [m] (println "done" (:test m)))
+  > (deftest a (is (= 1 2)))
+  > (t/run-tests)
+  > EOF
+  $ clozy run rep.clj
+  
+  Testing rep
+  custom fail (= 1 2)
+  done 1
