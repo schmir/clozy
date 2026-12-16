@@ -5,8 +5,8 @@
 //! macro makes values of the argument forms, calls the function of the
 //! macro at once (vm.callSync), and reads the result back as a form.
 //!
-//! While a macro runs, the host is not live (vmhost.zig): its output is
-//! dropped, so the code does not depend on the terminal.
+//! While a macro runs, the host is not live (vmhost.zig): its output
+//! goes to standard error, so the code does not depend on the terminal.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const reader = @import("reader.zig");

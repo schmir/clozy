@@ -8,8 +8,8 @@
 //! Host calls (files, processes, time) go to os.zig: the request bytes become
 //! host values, and the result becomes reply bytes.
 //!
-//! While a macro runs, the host is not live: output is dropped, standard
-//! input is empty, and the clock moves only for a sleep. So a macro gives the
+//! While a macro runs, the host is not live: output goes to standard
+//! error, standard input is empty, and the clock moves only for a sleep. So a macro gives the
 //! same code each time. A test can also catch the output (`capture`).
 
 const std = @import("std");
@@ -176,7 +176,12 @@ export fn host_write(fd: i32, ptr: u32, len: u32) i32 {
         if (live) dest.appendSlice(gpa, bytes) catch oom();
         return @intCast(len);
     }
-    if (!live) return @intCast(len);
+    // A macro runs at compile time. Its output goes to standard error, so it
+    // cannot change the standard output of the program (ADR 0006).
+    if (!live) {
+        sys.writeAll(2, bytes) catch {};
+        return @intCast(len);
+    }
     var pfd = [1]std.c.pollfd{.{ .fd = fd, .events = std.c.POLL.OUT, .revents = 0 }};
     if (std.c.poll(&pfd, 1, 0) == 0 and !sys.isFileOrDir(if (fd == 2) 2 else 1)) return -1;
     sys.writeAll(if (fd == 2) 2 else 1, bytes) catch std.process.exit(1);

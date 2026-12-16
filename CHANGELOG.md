@@ -2,6 +2,11 @@
 
 All notable changes to clozy are in this file.
 
+## Unreleased
+
+- Output of a macro at compile time (`prn`, `println`) goes to standard
+  error. Before, it was dropped.
+
 ## 0.1.0 - 2026-12-15
 
 - A compiler for a Clojure-like language that runs programs on a register VM

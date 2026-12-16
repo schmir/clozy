@@ -17,8 +17,9 @@ calls, ADR 0012), invokes the macro synchronously on the active stack with
 
 Running macros on the same code generator and runtime as user programs gives
 macros the full language with identical semantics. While a macro executes,
-`vmhost.live` is set to `false`: output is dropped, standard input is empty,
-and the clock advances only for `sleep`.
+`vmhost.live` is set to `false`: output goes to standard error (for
+debugging), standard input is empty, and the clock advances only for
+`sleep`.
 
 ## Consequences
 
