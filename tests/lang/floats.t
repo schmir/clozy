@@ -29,3 +29,18 @@ Floats.
   [1.5 -2000.0 3] [1.5,2.0,-0.5,7]
   :TypeMismatch :DivideByZero Infinity :TypeMismatch
   2.5 (a 2.5)
+
+clojure.math has sin, exp, log and pow. They give floats. The tests round the results, because the last digit can depend on the platform.
+
+  $ cat > test.clj <<'EOF'
+  > (ns user (:require [clojure.math :as math]))
+  > (println (format "%.6f %.6f %.6f %.6f" (math/sin 1) (math/exp 1) (math/log 10) (math/pow 2 0.5)))
+  > (println (math/sin 0) (math/exp 0) (math/log 1) (math/pow 2 10) (math/pow 2 -1) (math/pow 0 0))
+  > (println (math/log 0) (math/log -1) (math/pow -8 0.5))
+  > (println (try (math/pow 2) (catch e (:error e))) (try (math/sin "a") (catch e (:error e))))
+  > EOF
+  $ clozy run test.clj
+  0.841471 2.718282 2.302585 1.414214
+  0.0 1.0 0.0 1024.0 0.5 1.0
+  -Infinity NaN NaN
+  :ArityMismatch :TypeMismatch

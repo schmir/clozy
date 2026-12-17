@@ -812,8 +812,10 @@ raises `:JsonSyntax`, an integer that is too large raises `:JsonNumber`.
 
 #### clojure.math
 
-`sqrt`, `floor` and `ceil` give floats. `round` gives an integer (a half
-goes up). There is no `sin`, `exp`, `log` or `pow`.
+`sqrt`, `floor`, `ceil`, `sin`, `exp`, `log` (natural) and `pow` give
+floats. `round` gives an integer (a half goes up). There is no `cos`, `tan`
+or other function. The last digit of `sin`, `exp` and `log` can differ
+between platforms.
 
 ## Loading code at run time
 

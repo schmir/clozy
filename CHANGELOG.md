@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- clojure.math: add `sin`, `exp`, `log` and `pow`. They add about 12 KB to
+  the runtime on Linux.
 - clojure.test: add `thrown-with-msg?`, `deftest-` and `with-test`. `report`
   is a multimethod, as in Clojure.
 - Output of a macro at compile time (`prn`, `println`) goes to standard

@@ -1272,9 +1272,13 @@ fn bMath(fp: u32) callconv(.c) Value {
     }.name;
     if (is(op, "nan?")) return v.boolean(std.math.isNan(x));
     if (is(op, "infinite?")) return v.boolean(std.math.isInf(x));
+    if (is(op, "pow")) {
+        if (argc() != 3) fatal("ArityMismatch");
+        return v.newFloat(std.math.pow(f64, x, asFloat(arg(fp, 2))));
+    }
     if (argc() != 2) fatal("ArityMismatch");
     if (is(op, "round")) return floatToFixnum(@floor(x + 0.5));
-    const r: f64 = if (is(op, "sqrt")) @sqrt(x) else if (is(op, "floor")) @floor(x) else if (is(op, "ceil")) @ceil(x) else fatal("TypeMismatch");
+    const r: f64 = if (is(op, "sqrt")) @sqrt(x) else if (is(op, "floor")) @floor(x) else if (is(op, "ceil")) @ceil(x) else if (is(op, "sin")) @sin(x) else if (is(op, "exp")) @exp(x) else if (is(op, "log")) @log(x) else fatal("TypeMismatch");
     return v.newFloat(r);
 }
 
