@@ -171,6 +171,11 @@ character is a string of one character.
 | `(.-field x)`, `(set! field val)`                   | Reads a `deftype` field, or sets a mutable field (`^:volatile-mutable` / `^:unsynchronized-mutable`). |
 | `(ns name (:require ...))`, `(require 'spec)`       | See Namespaces.                                                                                       |
 
+A macro sees the core library and other macros, but not the functions of the
+program. A call of such a function in a macro body raises `UndefinedGlobal`
+when the macro is used. Put the code that a macro needs into the macro, or
+into a macro that it calls.
+
 A macro body also sees `&form`, the form of the call, and `&env`, a map from
 the name of each local where the macro is used to `nil`. In a macro,
 `(resolve sym)` gives the full symbol of the definition that `sym` means

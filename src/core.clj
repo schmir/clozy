@@ -297,8 +297,8 @@
            new (apply f old args)]
        (if (compare-and-set! a old new) new (recur))))))
 
-; Macros. They run at compile time, so they can only use what is defined
-; above this line.
+; Macros. They run at compile time. A macro sees the functions that are
+; defined before the place where it is used.
 
 (defmacro when [test & body]
   `(if ~test (do ~@body)))

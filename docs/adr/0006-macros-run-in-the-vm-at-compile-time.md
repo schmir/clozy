@@ -27,8 +27,8 @@ debugging), standard input is empty, and the clock advances only for
   the program or of the namespace that defines it. Libraries such as
   `clojure.test` expand their macros into calls to public functions.
 - While expanding `core.clj` itself (when building the core snapshot, ADR
-  0010), macros see the core functions defined before the first macro use so
-  the macro machine is not rebuilt for every definition.
+  0010), macros see the core functions defined before the use. The macro
+  machine takes the new forms at each use, and compiles only those.
 - Macros receive `&form` and `&env` (locals map to `nil`) and can query the
   compiler via `(%compiler query arg)` for `resolve`, `macro`, and `ns`,
   since Clozy has no vars or `*ns*` (ADR 0007).

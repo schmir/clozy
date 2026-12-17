@@ -2086,11 +2086,10 @@ pub const Expander = struct {
         if (e.expansion_depth >= max_expansion_depth) return error.ExpansionTooDeep;
         e.expansion_depth += 1;
         defer e.expansion_depth -= 1;
-        // The runner needs the functions that are defined so far.
-        // While the core library loads, a macro sees the functions that were defined before the
-        // first macro was used. Taking a newer copy for each use would build the whole module
-        // of the macros again for each new function that uses a macro.
-        if (!e.core_done and e.runner.core.len == 0) e.runner.core = try e.arena.dupe(Form, e.out.items);
+        // The runner needs the functions that are defined so far. While the core library loads,
+        // `out` grows, so the runner takes a new copy when it has grown. The runner compiles
+        // only the forms that are new since the last use.
+        if (!e.core_done and e.runner.core.len < e.out.items.len) e.runner.core = try e.arena.dupe(Form, e.out.items);
         const with_env = try e.arena.alloc(Form, whole.len + 1);
         with_env[0] = .{ .list = whole };
         with_env[1] = try e.macroEnv();
@@ -2227,6 +2226,26 @@ pub const Expander = struct {
         return e.call(convert, &.{try e.call("concat", pieces.items)});
     }
 };
+
+test "a macro of the core library sees the functions defined before its use" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var r = ct.Runner.init(std.testing.allocator, &.{});
+    defer r.deinit();
+    const e = try Expander.init(arena, &r);
+    // f is defined after the first macro use, and m2 calls it.
+    try e.expandCore(
+        \\(defn g [x] x)
+        \\(defmacro m1 [x] x)
+        \\(m1 1)
+        \\(defn f [x] x)
+        \\(defmacro m2 [x] (f x))
+        \\(m2 42)
+    );
+    try std.testing.expect(e.core_done);
+}
 
 test "the core snapshot is the core library, expanded" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
