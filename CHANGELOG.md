@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- A macro can call the functions and the constant data that the program
+  defines before the macro is used. Before, it raised `UndefinedGlobal`.
 - clojure.math: add `sin`, `exp`, `log` and `pow`. They add about 12 KB to
   the runtime on Linux.
 - clojure.test: add `thrown-with-msg?`, `deftest-` and `with-test`. `report`

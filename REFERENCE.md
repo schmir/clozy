@@ -171,10 +171,19 @@ character is a string of one character.
 | `(.-field x)`, `(set! field val)`                   | Reads a `deftype` field, or sets a mutable field (`^:volatile-mutable` / `^:unsynchronized-mutable`). |
 | `(ns name (:require ...))`, `(require 'spec)`       | See Namespaces.                                                                                       |
 
-A macro sees the core library and other macros, but not the functions of the
-program. A call of such a function in a macro body raises `UndefinedGlobal`
-when the macro is used. Put the code that a macro needs into the macro, or
-into a macro that it calls.
+A macro sees the core library, other macros, and the definitions of the
+program that come before the macro is used and that have no effect when they
+run: `defn`, and `def` of a constant, a function, an empty atom or a literal
+(numbers, strings, keywords, and vectors, maps and sets of them, or a quoted
+form). It does not see other forms, such as `(def conn (connect))`: a call
+of such a name raises `UndefinedGlobal` when the macro is used. A name of a
+function that is defined again means the new function, also for a function
+that the macro calls through another function. A definition of a name of the
+core library, such as `concat`, is not visible to macros: they use the
+function of the core library. A name that a form without these rules defines
+again, such as `(def f (comp ...))` after `(defn f ...)`, still means the
+old definition in macros. The macros have their own copy of the state: an
+atom that a macro changes is not the atom of the running program.
 
 A macro body also sees `&form`, the form of the call, and `&env`, a map from
 the name of each local where the macro is used to `nil`. In a macro,
@@ -799,9 +808,8 @@ reader. `(edn/read-string {:eof v} s)` gives `v` for empty text.
   output. `do-report` calls it. A map has `:message`, `:expected` and
   `:actual`.
 - There is no `assert-expr`. In Clojure it runs when a macro expands, but a
-  macro here sees only the core library, and a `defmethod` of the program
-  runs after `is` is expanded (ADR 0006). `is` handles `thrown?` and
-  `thrown-with-msg?` itself.
+  `defmethod` is a call that runs when the program runs, so a macro does not
+  see it (ADR 0006). `is` handles `thrown?` and `thrown-with-msg?` itself.
 - A report has no file and line.
 
 #### clojure.data.json

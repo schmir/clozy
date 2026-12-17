@@ -5,9 +5,9 @@
 
 ; The parts of clojure.test that the clojure.core test suite uses. clozy has
 ; no vars and no *ns*, so deftest registers each test with the name of its
-; namespace, which the macro gets from the compiler. A macro sees only the core
-; library, not the functions of this file, so the macros do their work
-; themselves and expand to calls of the public functions below.
+; namespace, which the macro gets from the compiler. The macros of this file do
+; their work themselves and expand to calls of the public functions below, so
+; that a program that uses them has the functions at run time.
 
 (def- tests (atom []))
 (def- fixtures (atom {}))
@@ -44,22 +44,27 @@
 
 (defmethod report :default [m] nil)
 
-(defmethod report :pass [m]
+(defmethod report :pass
+  [m]
   (inc-report-counter :pass))
 
-(defmethod report :fail [m]
+(defmethod report :fail
+  [m]
   (inc-report-counter :fail)
   (print-problem "FAIL" m))
 
-(defmethod report :error [m]
+(defmethod report :error
+  [m]
   (inc-report-counter :error)
   (print-problem "ERROR" m))
 
-(defmethod report :begin-test-ns [m]
+(defmethod report :begin-test-ns
+  [m]
   (println)
   (println "Testing" (:ns m)))
 
-(defmethod report :summary [m]
+(defmethod report :summary
+  [m]
   (println)
   (println "Ran" (:test m) "tests containing" (+ (:pass m) (:fail m) (:error m)) "assertions.")
   (println (:fail m) "failures," (:error m) "errors."))

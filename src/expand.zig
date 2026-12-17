@@ -202,6 +202,8 @@ pub const Expander = struct {
     expansion_depth: usize = 0,
     /// After the core library is in, macros see only its functions.
     core_done: bool = false,
+    /// How many forms of `out` the runner has seen.
+    macro_synced: usize = 0,
     /// Lazily-decoded core forms from `core_snapshot` (empty when expanded from source).
     core_entries: []const CoreEntry = &.{},
     /// Source text of `core.clj`, for error locations of lazily-decoded core forms.
@@ -794,6 +796,38 @@ pub const Expander = struct {
         e.core_done = true;
         // A copy: `out` grows, and its memory moves.
         e.runner.core = try e.arena.dupe(Form, e.out.items);
+        e.macro_synced = e.out.items.len;
+    }
+
+    /// The name of `(def name data)` where the data is a literal without any call: constants,
+    /// and vectors, maps and sets of data, and quoted forms. Running it has no effect.
+    fn constantName(form: Form) ?[]const u8 {
+        if (form != .list or form.list.len != 3 or form.list[0] != .symbol or form.list[1] != .symbol) return null;
+        const head = form.list[0].symbol;
+        if (!std.mem.eql(u8, head, "def") and !std.mem.eql(u8, head, "def-")) return null;
+        return if (constantData(form.list[2])) form.list[1].symbol else null;
+    }
+
+    fn constantData(form: Form) bool {
+        return switch (form) {
+            .nil, .bool, .int, .float, .string, .keyword => true,
+            .vector, .map, .set => |items| for (items) |x| {
+                if (!constantData(x)) break false;
+            } else true,
+            .list => |items| items.len > 0 and items[0] == .symbol and std.mem.eql(u8, items[0].symbol, "quote"),
+            else => false,
+        };
+    }
+
+    /// Give the runner the definitions of the program that are new. A macro can call them.
+    /// Only definitions that have no effect when they run are given: the ones that the
+    /// pruner may drop, and constant data.
+    fn syncProgram(e: *Expander) Allocator.Error!void {
+        const items = e.out.items;
+        for (items[e.macro_synced..]) |f| {
+            if (removableName(f) orelse constantName(f)) |name| try e.runner.addProgramForm(name, f);
+        }
+        e.macro_synced = items.len;
     }
 
     /// The state that expanding the core library leaves, as bytes for
@@ -904,6 +938,7 @@ pub const Expander = struct {
         current_state: @FieldType(Namespace, "state"),
         out_len: usize,
         loaded_len: usize,
+        macro_synced: usize,
     };
 
     /// The output of one REPL form. The output of a top-level ns or require
@@ -927,6 +962,7 @@ pub const Expander = struct {
             .current_state = e.current.state,
             .out_len = e.out.items.len,
             .loaded_len = e.loaded.items.len,
+            .macro_synced = e.macro_synced,
         };
     }
 
@@ -937,6 +973,7 @@ pub const Expander = struct {
         e.out.shrinkRetainingCapacity(cp.out_len);
         e.out_at.shrinkRetainingCapacity(cp.out_len);
         e.out_ns.shrinkRetainingCapacity(cp.out_len);
+        e.macro_synced = cp.macro_synced;
         e.current = cp.current;
         e.current.state = cp.current_state;
     }
@@ -2090,6 +2127,7 @@ pub const Expander = struct {
         // `out` grows, so the runner takes a new copy when it has grown. The runner compiles
         // only the forms that are new since the last use.
         if (!e.core_done and e.runner.core.len < e.out.items.len) e.runner.core = try e.arena.dupe(Form, e.out.items);
+        if (e.core_done) try e.syncProgram();
         const with_env = try e.arena.alloc(Form, whole.len + 1);
         with_env[0] = .{ .list = whole };
         with_env[1] = try e.macroEnv();

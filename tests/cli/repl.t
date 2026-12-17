@@ -185,3 +185,66 @@ On a terminal (as behind rlwrap), the REPL prints <ns>=> and ... prompts.
   user=> (ns demo)
   nil
   demo=> (exit 0)
+
+A macro calls the functions that were defined before. A function that is
+defined again replaces the old one in the macros.
+
+  $ clozy <<'EOF'
+  > (defn helper [x] (* x 2))
+  > (defmacro m [x] (helper x))
+  > (m 21)
+  > (defn helper [x] (* x 3))
+  > (m 21)
+  > EOF
+  #<fn>
+  nil
+  42
+  #<fn>
+  63
+
+A form that does not compile does not change the macros.
+
+  $ clozy <<'EOF'
+  > (defn helper [x] (* x 2))
+  > (defmacro m [x] (helper x))
+  > (m 1)
+  > (defn broken [] (let [x] x))
+  > (defn helper [x] (* x 3))
+  > (m 1)
+  > (do (defn helper [x] 0) (let [y] y))
+  > (m 1)
+  > EOF
+  #<fn>
+  nil
+  2
+  compile error: repl:1:17: BadForm
+  #<fn>
+  3
+  compile error: repl:1:25: BadForm
+  3
+
+A library that does not compile does not hide the functions of the next one,
+also when a macro of the library ran before the error.
+
+  $ mkdir -p lib
+  $ cat > lib/bad2.clj <<'EOF'
+  > (ns bad2)
+  > (defn h [] :stale)
+  > (defmacro mm [] (h))
+  > (def x (mm))
+  > (def y 2)
+  > (let [y] y)
+  > EOF
+  $ cat > lib/good.clj <<'EOF'
+  > (ns good)
+  > (defn h [] :good)
+  > (defmacro mg [] (h))
+  > EOF
+  $ clozy -I lib <<'EOF'
+  > (require 'bad2)
+  > (require 'good)
+  > (good/mg)
+  > EOF
+  compile error: lib/bad2.clj:6:1: BadForm
+  nil
+  :good

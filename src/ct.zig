@@ -49,8 +49,8 @@ pub fn compileCore(gpa: Allocator, arena: Allocator, core_forms: []const Form, m
 
 pub const Runner = struct {
     gpa: Allocator,
-    /// The forms that come before a macro call: the core library and the
-    /// program so far, already expanded.
+    /// The forms that come before a macro call: the core library, already
+    /// expanded. The definitions of the program are in `program`.
     core: []const Form,
     defs: std.ArrayList(MacroDef) = .empty,
     /// Macros added with `addMacro` that have not been compiled yet (compiled lazily on first use).
@@ -68,6 +68,21 @@ pub const Runner = struct {
     core_macros_loaded: bool = false,
     /// How many forms of `core` the machine has.
     built_core: usize = 0,
+    /// The definitions of the program that a macro can call, in the order of the program.
+    /// They are compiled only when a macro that is used names one of them.
+    program: std.ArrayList(Form) = .empty,
+    /// How many forms of `program` the machine has.
+    built_program: usize = 0,
+    /// The names that the forms of `program` after `built_program` define.
+    waiting: std.StringHashMapUnmanaged(void) = .empty,
+    /// The symbols in the form of each definition of `program`, by the name that it defines.
+    /// A macro reaches a definition through the functions that it calls.
+    program_mentions: std.StringHashMapUnmanaged([]const []const u8) = .empty,
+    /// The names that the machine has from `program`. The other names of the machine are
+    /// the core library.
+    program_defined: std.StringHashMapUnmanaged(void) = .empty,
+    /// The symbols in the function of each macro that is used, by name of the macro.
+    mentions: std.StringHashMapUnmanaged([]const []const u8) = .empty,
     /// The function of each compiled macro: an index in `machine.kept`.
     functions: std.StringHashMapUnmanaged(usize) = .empty,
 
@@ -80,6 +95,99 @@ pub const Runner = struct {
         r.functions.deinit(r.gpa);
         r.pending.deinit(r.gpa);
         r.defs.deinit(r.gpa);
+        r.program.deinit(r.gpa);
+        r.waiting.deinit(r.gpa);
+        r.program_defined.deinit(r.gpa);
+        var pit = r.program_mentions.valueIterator();
+        while (pit.next()) |names| r.gpa.free(names.*);
+        r.program_mentions.deinit(r.gpa);
+        var it = r.mentions.valueIterator();
+        while (it.next()) |names| r.gpa.free(names.*);
+        r.mentions.deinit(r.gpa);
+    }
+
+    /// Let the macros that are used from now on call the definition `form`, which
+    /// defines `name`.
+    pub fn addProgramForm(r: *Runner, name: []const u8, form: Form) Allocator.Error!void {
+        var found: std.ArrayList([]const u8) = .empty;
+        errdefer found.deinit(r.gpa);
+        try r.collectMentions(form, &found);
+        const owned = try found.toOwnedSlice(r.gpa);
+        errdefer r.gpa.free(owned);
+        const slot = try r.program_mentions.getOrPut(r.gpa, name);
+        if (slot.found_existing) r.gpa.free(slot.value_ptr.*);
+        slot.value_ptr.* = owned;
+        try r.waiting.put(r.gpa, name, {});
+        try r.program.append(r.gpa, form);
+    }
+
+    fn collectMentions(r: *Runner, f: Form, out: *std.ArrayList([]const u8)) Allocator.Error!void {
+        switch (f) {
+            .symbol => |name| try out.append(r.gpa, name),
+            .list, .vector, .map, .set => |items| for (items) |x| try r.collectMentions(x, out),
+            else => {},
+        }
+    }
+
+    /// True when the macro `name` reaches a definition of the program that the machine
+    /// does not have yet: it names the definition, or a function of the program that
+    /// names it, and so on. The function of a macro that was compiled before, such as
+    /// a macro of the core library, has no entry and names none.
+    fn needsProgram(r: *Runner, name: []const u8) Allocator.Error!bool {
+        if (r.pending.get(name)) |function| {
+            var found: std.ArrayList([]const u8) = .empty;
+            errdefer found.deinit(r.gpa);
+            try r.collectMentions(function, &found);
+            const owned = try found.toOwnedSlice(r.gpa);
+            errdefer r.gpa.free(owned);
+            const slot = try r.mentions.getOrPut(r.gpa, name);
+            if (slot.found_existing) r.gpa.free(slot.value_ptr.*);
+            slot.value_ptr.* = owned;
+        }
+        if (r.waiting.count() == 0) return false;
+        const names = r.mentions.get(name) orelse return false;
+        // Most macros name no function of the program. They need no list of the names.
+        var reaches = false;
+        for (names) |n| {
+            if (r.waiting.contains(n)) return true;
+            if (r.program_mentions.contains(n)) reaches = true;
+        }
+        if (!reaches) return false;
+        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        defer seen.deinit(r.gpa);
+        var todo: std.ArrayList([]const u8) = .empty;
+        defer todo.deinit(r.gpa);
+        try todo.appendSlice(r.gpa, names);
+        while (todo.pop()) |n| {
+            if ((try seen.getOrPut(r.gpa, n)).found_existing) continue;
+            if (r.waiting.contains(n)) return true;
+            if (r.program_mentions.get(n)) |next| try todo.appendSlice(r.gpa, next);
+        }
+        return false;
+    }
+
+    /// Compile the definitions of the program that the machine does not have yet. A
+    /// definition of a name of the core library is left out: the functions of the
+    /// core library, which are compiled already, call that name too.
+    fn compileProgram(r: *Runner, m: *vmrun.Machine, arena: Allocator) Error!void {
+        var forms: std.ArrayList(Form) = .empty;
+        for (r.program.items[r.built_program..]) |f| {
+            const defined = f.list[1].symbol;
+            if (m.gen.globals.contains(defined) and !r.program_defined.contains(defined)) continue;
+            try forms.append(arena, f);
+            try r.program_defined.put(r.gpa, defined, {});
+        }
+        r.waiting.clearRetainingCapacity();
+        if (forms.items.len == 0) {
+            r.built_program = r.program.items.len;
+            return;
+        }
+        const idx = m.compileMore(forms.items, &.{}) orelse {
+            r.message = try std.fmt.allocPrint(arena, "cannot compile the code before the macro: {s}", .{m.failureText()});
+            return error.MacroFailed;
+        };
+        r.built_program = r.program.items.len;
+        try r.runForms(m, idx);
     }
 
     /// A macro: `function` is the form of a function that takes the arguments of the macro.
@@ -110,33 +218,40 @@ pub const Runner = struct {
         if (r.machine == null) {
             vmhost.reserve() catch return error.OutOfMemory;
             r.machine = vmrun.Machine.create(r.gpa) catch return error.OutOfMemory;
+            // A program can define a function again, and a macro that was compiled before must
+            // call the new one.
+            r.machine.?.gen.interactive = true;
         }
         const m = r.machine.?;
-        if (r.built_core < r.core.len or (!r.core_macros_loaded and r.core_code.len > 0)) {
-            const loaded: ?u32 = if (r.built_core == 0 and r.core_code.len > 0) blk: {
-                const idx = m.loadMore(r.core_code) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    // The build made the bytes, so this is a fault of clozy.
-                    error.Damaged => @panic("the compiled core library is damaged"),
-                };
-                r.core_macros_loaded = true;
-                break :blk idx;
-            } else null;
-            const fresh = r.core[r.built_core..];
-            const idx = loaded orelse m.compileMore(fresh, &.{}) orelse {
+        if (!r.core_macros_loaded and r.core_code.len > 0) {
+            const idx = m.loadMore(r.core_code) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                // The build made the bytes, so this is a fault of clozy.
+                error.Damaged => @panic("the compiled core library is damaged"),
+            };
+            r.core_macros_loaded = true;
+            try r.runForms(m, idx);
+        }
+        if (r.built_core < r.core.len) {
+            const idx = m.compileMore(r.core[r.built_core..], &.{}) orelse {
                 r.message = try std.fmt.allocPrint(arena, "cannot compile the code before the macro: {s}", .{m.failureText()});
                 return error.MacroFailed;
             };
             r.built_core = r.core.len;
-            switch (r.runQuiet(m, m.function(idx), &.{})) {
-                .value => {},
-                else => {
-                    r.message = "the code before the macro failed";
-                    return error.MacroFailed;
-                },
-            }
+            try r.runForms(m, idx);
         }
         return m;
+    }
+
+    /// Run the function of no arguments that makes the definitions of some forms.
+    fn runForms(r: *Runner, m: *vmrun.Machine, idx: u32) Error!void {
+        switch (r.runQuiet(m, m.function(idx), &.{})) {
+            .value => {},
+            else => {
+                r.message = "the code before the macro failed";
+                return error.MacroFailed;
+            },
+        }
     }
 
     /// Return the compiled function value for macro `name`, compiling it lazily if pending.
@@ -184,6 +299,7 @@ pub const Runner = struct {
     /// Call the macro `name` with `args`. The result is a form in `arena`.
     pub fn expand(r: *Runner, arena: Allocator, name: []const u8, args: []const Form) Error!Form {
         const m = try r.ensureCore(arena);
+        if (try r.needsProgram(name)) try r.compileProgram(m, arena);
         const f = try r.resolveMacro(m, arena, name);
         const values = try arena.alloc(vm.Value, args.len);
         for (args, values) |a, *v| v.* = m.gen.quoted(a) catch {

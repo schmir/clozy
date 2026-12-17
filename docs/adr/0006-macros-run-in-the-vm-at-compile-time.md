@@ -23,9 +23,26 @@ debugging), standard input is empty, and the clock advances only for
 
 ## Consequences
 
-- A macro sees the core library and other macros, not ordinary functions of
-  the program or of the namespace that defines it. Libraries such as
-  `clojure.test` expand their macros into calls to public functions.
+- A macro sees the core library, the other macros, and the definitions of
+  the program that come before the use and that have no effect when they
+  run: `defn`, and `def` of a constant, a function, an empty atom or a
+  literal without calls (`removableName` and `constantName` in
+  `src/expand.zig`). It does not see other forms, such as
+  `(def conn (connect))`, `defmulti` or `defmethod`. The runner compiles the
+  definitions into the macro VM only when the macro that is used reaches one
+  of them, directly or through the functions that it calls, so a program
+  that does not use this pays nothing. A definition of a name of the core
+  library is not compiled, because the compiled functions of the core
+  library call that name too. The macro VM has its own copy of the state: an
+  atom that a macro changes is not the atom of the running program. The
+  macro VM does not call a function directly, so a function that the program
+  defines again takes effect in the macros. A form that is not a definition
+  of this kind does not change a name that the macro VM has: after
+  `(defn f ...)`, `(def f (comp ...))` leaves the old `f` in the macros. A
+  macro of a namespace sees the definitions of the namespaces that were
+  expanded before. When the REPL undoes a form that does not compile, the
+  definitions that the macro VM already has stay, and the runner forgets
+  only how many forms of the program it has seen.
 - While expanding `core.clj` itself (when building the core snapshot, ADR
   0010), macros see the core functions defined before the use. The macro
   machine takes the new forms at each use, and compiles only those.
