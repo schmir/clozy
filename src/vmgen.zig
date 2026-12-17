@@ -178,11 +178,17 @@ pub const Gen = struct {
     /// left out of it, see unit).
     fn defineGlobal(g: *Gen, name: []const u8) Error!*Global {
         const map = if (g.overrides) |o| o else &g.globals;
+        if (map.getPtr(name)) |gl| return gl;
+        if (g.global_count >= g.global_init.capacity) return g.fail("Unsupported: too many globals", .{});
+        const slot = g.global_count;
+        std.debug.assert(g.global_names.items.len == slot and g.global_init.items.len == slot);
+        // Everything that can fail comes first, so that a failure changes nothing.
+        try g.global_names.ensureUnusedCapacity(g.arena, 1);
         const entry = try map.getOrPut(g.arena, name);
-        if (!entry.found_existing) {
-            entry.value_ptr.* = .{ .slot = g.global_count };
-            g.global_count += 1;
-        }
+        entry.value_ptr.* = .{ .slot = slot };
+        g.global_names.appendAssumeCapacity(name);
+        g.global_init.appendAssumeCapacity(0);
+        g.global_count += 1;
         return entry.value_ptr;
     }
 
@@ -436,14 +442,8 @@ pub const Gen = struct {
 
     fn refGlobal(g: *Gen, name: []const u8) Error!Global {
         if (g.lookup(name)) |gl| return gl;
-        if (g.global_count >= g.global_init.capacity) return g.fail("Unsupported: too many globals", .{});
-        const slot = g.global_count;
-        g.global_count += 1;
         // A name that a loaded file uses and nothing defines is its own.
-        try (g.overrides orelse &g.globals).put(g.arena, name, .{ .slot = slot });
-        g.global_init.appendAssumeCapacity(0);
-        try g.global_names.append(g.arena, name);
-        return g.lookup(name).?;
+        return (try g.defineGlobal(name)).*;
     }
 
     fn listExpr(g: *Gen, f: *Fn, items: []const Form, dst: u16) Error!void {
@@ -1255,19 +1255,8 @@ pub const Gen = struct {
         // The globals: each name that def or defn gives, also inside a
         // function or another form.
         const first_new = g.global_count;
+        // The new globals are unbound (0). A defn that is the only definition is bound below.
         for (top.items) |form| try g.collectDefs(form);
-        // 0: unbound. A defn that is the only definition is bound below.
-        if (g.global_count > g.global_init.capacity) return g.fail("Unsupported: too many globals", .{});
-        g.global_init.items.len = g.global_count;
-        try g.global_names.resize(g.arena, g.global_count);
-        var it = g.globals.iterator();
-        while (it.next()) |e| {
-            if (e.value_ptr.slot >= first_new) g.global_names.items[e.value_ptr.slot] = e.key_ptr.*;
-        }
-        if (g.overrides) |o| {
-            var oit = o.iterator();
-            while (oit.next()) |e| g.global_names.items[e.value_ptr.slot] = e.key_ptr.*;
-        }
 
         // A defn that is the only definition: its function number now, so
         // that calls can go straight to its protos.
