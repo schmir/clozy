@@ -234,6 +234,25 @@ These are in every program. You do not need to require them.
 **Collections:**
 `vector vec hash-map array-map hash-set set list list* conj cons assoc dissoc disj get get-in assoc-in update update-in contains? find key val keys vals count nth first second last ffirst fnext nfirst nnext rest next nthnext nthrest peek pop subvec rseq empty merge merge-with select-keys zipmap update-keys update-vals reduce-kv frequencies group-by`
 
+**Sorted collections:**
+`sorted-map sorted-map-by sorted-set sorted-set-by sorted?`. They keep their
+keys in the order of `compare`, or of the comparator that `sorted-map-by`
+and `sorted-set-by` take (a function that gives a number, or a boolean as
+`<` does). `get`, `assoc`, `dissoc`, `conj`, `disj`, `contains?`, `count`,
+`seq`, `keys`, `vals`, `first`, `rest`, `next`, `empty`, `rseq`, `=`,
+`map?`, `set?`, `vec`, `set`, `cons`, `apply`, `sort` and calling the
+collection as a function work on them, and so does printing. A change copies
+the key vector, so it takes time linear in the size. They are not transient,
+and they do not have `subseq` or `rsubseq`. `=` compares them with hash maps
+and sets by content, but a sorted collection inside another collection is
+equal only to itself.
+
+**Seqable:** `(defprotocol Seqable (-seq [x]))`. A `deftype` that implements
+`-seq` (it gives a seq, or `nil` when there is no item) can be read as a
+sequence: `seq`, `first`, `rest`, `next`, `empty?`, `vec`, `set`, `cons` and
+`apply` take it, and so do the functions built on them. It does not give
+`count`, `get` or `nth`.
+
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`
 

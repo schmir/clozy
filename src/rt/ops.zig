@@ -156,8 +156,27 @@ pub fn print(out: *Out, x: Value, readable: bool) void {
             out.put(">");
         },
         v.Kind.instance => {
+            const name = v.stringBytes(v.get(v.get(x, 0), 0));
+            // The sorted collections of core.clj (ADR 0023): the keys, and the
+            // values of a map, are in vectors, fields 1 and 2 (3 for the map).
+            const is_map = std.mem.eql(u8, name, "PersistentTreeMap");
+            if (is_map or std.mem.eql(u8, name, "PersistentTreeSet")) {
+                const keys = v.get(x, 2);
+                out.put(if (is_map) "{" else "#{");
+                var i: usize = 0;
+                while (i < vec.count(keys)) : (i += 1) {
+                    if (i > 0) out.put(if (is_map) ", " else " ");
+                    print(out, vec.nth(keys, i).?, readable);
+                    if (is_map) {
+                        out.put(" ");
+                        print(out, vec.nth(v.get(x, 3), i).?, readable);
+                    }
+                }
+                out.put("}");
+                return;
+            }
             out.put("#<");
-            out.put(v.stringBytes(v.get(v.get(x, 0), 0)));
+            out.put(name);
             out.put(">");
         },
         v.Kind.vector => {

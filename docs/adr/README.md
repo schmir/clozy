@@ -28,3 +28,4 @@ follows from it. For a system overview, see
 | [0020](0020-tests-run-the-real-binary.md)                       | Most tests run the built binary with prysk                     |
 | [0021](0021-stack-trace-from-line-tables.md)                    | An uncaught error prints a stack trace from line tables        |
 | [0022](0022-regular-expressions-with-a-linear-time-engine.md)   | Regular expressions use a linear-time engine from a library    |
+| [0023](0023-sorted-collections-are-deftypes.md)                 | Deftypes can be sequences, and sorted collections are deftypes |

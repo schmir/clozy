@@ -196,6 +196,18 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (kind == L.Kind.function) err.fatal("ArityMismatch");
         // A multimethod: call its dispatch function with the same arguments.
         if (kind == L.Kind.multifn) return invoke(ip, fp, vm, word(c, 1).*, call.args, call.n);
+        // A sorted map or set is called as get.
+        if (isSorted(c)) {
+            if (call.n < 1 or call.n > 2) err.fatal("ArityMismatch");
+            var a: [3]Value = undefined;
+            a[0] = c;
+            for (0..call.n) |k| a[1 + k] = call.args[k];
+            const get_hook = comptime blk: {
+                for (hooked, 0..) |x, k| if (std.mem.eql(u8, x, "get")) break :blk k;
+                unreachable;
+            };
+            if (hookTarget(vm, get_hook)) |f| return hookCall(ip, fp, vm, f, a[0 .. 1 + call.n]);
+        }
         const get_id = comptime builtinNumber("get");
         const nth_id = comptime builtinNumber("nth");
         const getter: ?usize = if (kind == L.Kind.keyword or kind == L.Kind.symbol or kind == L.Kind.map or kind == L.Kind.set) get_id else if (kind == L.Kind.vector) nth_id else null;
@@ -442,6 +454,109 @@ pub fn op_poll(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     return next(ip + 1, fp, vm);
 }
 
+/// Builtins that an instance can take over (ADR 0023). When an argument of a
+/// call is a fitting instance, the call goes to the core function %inst-NAME
+/// with the same arguments, and that function uses the protocols of the type.
+/// There are two classes. The builtins of `seq_hooked` read a sequence: an
+/// instance of any type that implements the Seqable protocol takes them over.
+/// The others need a sorted collection (PersistentTreeMap or
+/// PersistentTreeSet of core.clj). `apply` is not a builtin, but it takes over
+/// in the same way when its last argument is a Seqable instance (%inst-apply).
+const hooked = [_][]const u8{
+    "=",         "map?",  "set?", "empty?", "conj", "assoc", "dissoc", "disj", "get",
+    "contains?", "count", "nth",  "keys",   "vals", "seq",   "first",  "rest", "next",
+    "empty",     "vec",   "set",  "cons",
+};
+
+const seq_hooked = [_][]const u8{ "seq", "first", "rest", "next", "empty?", "vec", "set", "cons" };
+
+fn isSeqHooked(name: []const u8) bool {
+    inline for (seq_hooked) |n| if (std.mem.eql(u8, n, name)) return true;
+    return false;
+}
+
+/// True when the call of the hooked builtin h (an index plus 1 in `hook_of`)
+/// has an instance to take over. The first argument of `cons` is an element,
+/// so only its second argument counts.
+fn wantsHook(h: usize, args: []const Value) bool {
+    const seq_class = comptime blk: {
+        var t: [hooked.len + 1]bool = @splat(false);
+        for (hooked, 0..) |x, k| t[k + 1] = isSeqHooked(x);
+        break :blk t;
+    };
+    const cons_hook = comptime blk: {
+        for (hooked, 0..) |x, k| if (std.mem.eql(u8, x, "cons")) break :blk k + 1;
+        unreachable;
+    };
+    if (h == cons_hook) return args.len == 2 and isSeqable(args[1]);
+    if (seq_class[h]) {
+        for (args) |a| if (isSeqable(a)) return true;
+    } else {
+        for (args) |a| if (isSorted(a)) return true;
+    }
+    return false;
+}
+
+/// The index in `hooked` plus 1 of each builtin, or 0.
+const hook_of = blk: {
+    const names = @import("rt/names.zig").core;
+    @setEvalBranchQuota(100_000);
+    var t: [names.len]u8 = @splat(0);
+    for (hooked, 0..) |h, k| {
+        for (names, 0..) |n, i| {
+            if (std.mem.eql(u8, n, h)) t[i] = k + 1;
+        }
+    }
+    break :blk t;
+};
+
+/// True for an instance of PersistentTreeMap or PersistentTreeSet of core.clj.
+fn isSorted(v: Value) bool {
+    if (!isObject(v) or word(v, 0).* & 0xff != L.Kind.instance) return false;
+    const name = val.stringBytes(val.get(val.get(v, 0), 0));
+    return std.mem.eql(u8, name, "PersistentTreeMap") or std.mem.eql(u8, name, "PersistentTreeSet");
+}
+
+/// True for an instance of a type that implements the Seqable protocol. The
+/// type has its -seq method in word 5 (%set-seqable!).
+fn isSeqable(v: Value) bool {
+    if (!isObject(v) or word(v, 0).* & 0xff != L.Kind.instance) return false;
+    return val.get(val.get(v, 0), 5) != nil;
+}
+
+/// The function value of the global with this name, or null.
+fn globalByName(vm: *Vm, name: []const u8) ?Value {
+    for (vm.global_names, 0..) |g, slot| {
+        if (!std.mem.eql(u8, g, name)) continue;
+        var v = vm.globals[slot];
+        if (v == 0 and slot < vm.global_fns.len and vm.global_fns[slot] != no_proto) {
+            v = newFunction(vm, vm.global_fns[slot]);
+            vm.globals[slot] = v;
+        }
+        return if (v == 0) null else v;
+    }
+    return null;
+}
+
+/// The function %inst-NAME for the hook h (an index of `hooked`), or null.
+fn hookTarget(vm: *Vm, h: usize) ?Value {
+    const names = comptime blk: {
+        var n: [hooked.len][]const u8 = undefined;
+        for (hooked, 0..) |x, k| n[k] = "%inst-" ++ x;
+        break :blk n;
+    };
+    return globalByName(vm, names[h]);
+}
+
+/// Call f with the arguments, above the registers of the running function.
+/// The result goes to register a of the instruction at ip, as for any call.
+inline fn hookCall(ip: [*]const Ins, fp: [*]Value, vm: *Vm, f: Value, args: []const Value) Value {
+    const p = protoOf(vm, ip) orelse err.fatal("Damaged");
+    const frame = fp + p.nregs + header;
+    for (args, 0..) |x, k| frame[k] = x;
+    return invoke(ip, fp, vm, f, frame, args.len);
+}
+
 /// a = builtin number (x & 0xffff) with (x >> 16) arguments in registers
 /// b, b+1, ... Register b-1 is slot 0 of the frame that the builtin sees.
 /// A builtin never collects (ADR 0003), so no poll is needed here.
@@ -451,6 +566,14 @@ pub fn op_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     heap.cells.argc = @intCast(i.x >> 16);
     vm.cur_ip = ip;
     vm.cur_fp = fp;
+    const h = if (id < hook_of.len) hook_of[id] else 0;
+    if (h != 0) {
+        const n: usize = @intCast(i.x >> 16);
+        const args = (fp + i.b)[0..n];
+        if (wantsHook(h, args)) {
+            if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
+        }
+    }
     fp[i.a] = builtins.table[id].f(offsetOf(fp + i.b - 1));
     return next(ip + 1, fp, vm);
 }
@@ -528,6 +651,13 @@ fn slow_call_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         return next(ip + 1, fp, vm);
     }
     if (w & prelude_flag != 0) return @call(.always_tail, slow_call_prelude, .{ ip, fp, vm });
+    const h = if (id < hook_of.len) hook_of[id] else 0;
+    if (h != 0 and call.n >= 1) {
+        const args = call.args[0..call.n];
+        if (wantsHook(h, args)) {
+            if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
+        }
+    }
     fp[ip[0].a] = builtins.table[id].f(offsetOf(call.args - 1));
     return next(ip + 1, fp, vm);
 }
@@ -549,6 +679,9 @@ fn slow_call_prelude(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
             for (1..call.n - 1) |k| {
                 a[n] = a[k];
                 n += 1;
+            }
+            if (isSeqable(a[call.n - 1])) {
+                if (globalByName(vm, "%inst-apply")) |h| return hookCall(ip, fp, vm, h, a[0..call.n]);
             }
             var it = seq.seqOf(a[call.n - 1]);
             while (it != nil) : (it = seq.next(it)) {
@@ -634,6 +767,9 @@ fn slow_apply(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     }
     vm.cur_ip = ip;
     vm.cur_fp = fp;
+    if (isSeqable(fp[i.b + regs - 1])) {
+        if (globalByName(vm, "%inst-apply")) |f| return hookCall(ip, fp, vm, f, (fp + i.b)[0..regs]);
+    }
     var s = seq.seqOf(fp[i.b + regs - 1]);
     while (s != nil) : (s = seq.next(s)) {
         if (@intFromPtr(args + n + 1) > vm.limit) err.fatal("StackOverflow");

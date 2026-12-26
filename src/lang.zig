@@ -247,6 +247,10 @@ fn pruneWithCore(
     }
 
     var found: std.ArrayList([]const u8) = .empty;
+    // The VM finds the %inst- functions by name when a builtin gets a deftype
+    // instance (ADR 0023). No form names them, so they stay when a live form
+    // makes instances.
+    var inst_kept = false;
     while (work.pop()) |i| {
         const form = if (i < n_core) blk: {
             if (decoded_core[i]) |f| break :blk f;
@@ -257,6 +261,23 @@ fn pruneWithCore(
         found.clearRetainingCapacity();
         try collectSymbols(form, &found, arena);
         for (found.items) |name| {
+            if (!inst_kept and std.mem.eql(u8, name, "%new-instance")) {
+                inst_kept = true;
+                var it = defs.iterator();
+                while (it.next()) |entry| {
+                    if (!std.mem.startsWith(u8, entry.key_ptr.*, "%inst-")) continue;
+                    const d = entry.value_ptr.*;
+                    if (!live[d.first]) {
+                        live[d.first] = true;
+                        try work.append(arena, d.first);
+                    }
+                    for (d.rest.items) |j| {
+                        if (live[j]) continue;
+                        live[j] = true;
+                        try work.append(arena, j);
+                    }
+                }
+            }
             const list = defs.get(name) orelse continue;
             if (!live[list.first]) {
                 live[list.first] = true;

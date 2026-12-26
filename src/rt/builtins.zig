@@ -748,12 +748,13 @@ fn getBuiltinType(bt: BuiltinType) Value {
     }
     const idx = @backingInt(bt);
     if (builtin_types[idx] == 0) {
-        const t = v.newObject(v.Kind.type_desc, 5);
+        const t = v.newObject(v.Kind.type_desc, 6);
         v.set(t, 0, v.newString(builtin_type_names[idx]));
         v.set(t, 1, nil);
         v.setNum(t, 2, 0);
         v.set(t, 3, nil);
         v.set(t, 4, nil);
+        v.set(t, 5, nil);
         builtin_types[idx] = t;
     }
     return builtin_types[idx];
@@ -820,12 +821,13 @@ fn bMakeType(fp: u32) callconv(.c) Value {
     if (!v.isKind(fields, v.Kind.vector)) fatal("TypeMismatch");
     if (!v.isFixnum(mut_mask)) fatal("TypeMismatch");
     if (inline_impls != nil and !v.isKind(inline_impls, v.Kind.map)) fatal("TypeMismatch");
-    const t = v.newObject(v.Kind.type_desc, 5);
+    const t = v.newObject(v.Kind.type_desc, 6);
     v.set(t, 0, name);
     v.set(t, 1, fields);
     v.set(t, 2, mut_mask);
     v.set(t, 3, inline_impls);
     v.set(t, 4, to_string);
+    v.set(t, 5, nil);
     return t;
 }
 
@@ -882,6 +884,16 @@ fn bSetToString(fp: u32) callconv(.c) Value {
     const t = arg(fp, 0);
     if (!v.isKind(t, v.Kind.type_desc) or !v.isKind(v.get(t, 1), v.Kind.vector)) fatal("TypeMismatch");
     v.set(t, 4, arg(fp, 1));
+    return nil;
+}
+
+/// (%set-seqable! type f): f is the -seq method of the type. The VM calls it
+/// when a builtin that reads a sequence gets an instance of the type.
+fn bSetSeqable(fp: u32) callconv(.c) Value {
+    need(2);
+    const t = arg(fp, 0);
+    if (!v.isKind(t, v.Kind.type_desc) or !v.isKind(v.get(t, 1), v.Kind.vector)) fatal("TypeMismatch");
+    v.set(t, 5, arg(fp, 1));
     return nil;
 }
 
@@ -1551,6 +1563,7 @@ const core_table = [_]Builtin{
     .{ .name = "%re-parts", .f = &bReParts },
     .{ .name = "%string/replace", .f = replaceFn(true) },
     .{ .name = "%string/replace-first", .f = replaceFn(false) },
+    .{ .name = "%set-seqable!", .f = &bSetSeqable },
 };
 
 var values: [table.len]Value = std.mem.zeroes([table.len]Value);

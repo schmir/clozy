@@ -66,7 +66,8 @@ pub const Kind = struct {
     /// words: dispatch closure (any_arity program function), state atom
     pub const multifn = 18;
     /// words: name (string), fields (vector of keywords or nil), mut_mask (fixnum),
-    /// inline_impls (map or nil), to_string (function or nil)
+    /// inline_impls (map or nil), to_string (function or nil), seq (the -seq
+    /// method of the Seqable protocol, or nil)
     pub const type_desc = 19;
     /// word 0: type_desc; words 1..n: field values
     pub const instance = 20;

@@ -4,6 +4,15 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add the protocol `Seqable` with the method `-seq`. A `deftype` that
+  implements it works with `seq`, `first`, `rest`, `next`, `empty?`, `vec`,
+  `set`, `cons` and `apply`, and so with the functions that use them, such
+  as `map`, `reduce` and `sort`.
+- Add `sorted-map`, `sorted-set`, `sorted-map-by`, `sorted-set-by` and
+  `sorted?`. They are `deftype`s in the core library. `get`, `assoc`, `seq`,
+  `count`, `conj`, `=` and the other core functions work on them, and `rseq`
+  gives them in reverse. A change takes time linear in the size.
+  `update-vals` keeps a sorted map sorted.
 - A macro can call the functions and the constant data that the program
   defines before the macro is used. Before, it raised `UndefinedGlobal`.
 - clojure.math: add `sin`, `exp`, `log` and `pow`. They add about 12 KB to
