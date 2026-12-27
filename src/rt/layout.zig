@@ -97,6 +97,7 @@ pub const Protocol = struct {
     pub const equiv = 1 << 10;
     pub const hash = 1 << 11;
     pub const print = 1 << 12;
+    pub const invoke = 1 << 13;
     pub const tree = 1 << 20;
 };
 

@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add the protocol `IFn` with the method `-invoke` (0 to 4 arguments). An
+  instance of a type that implements it can be called as a function, and
+  `ifn?` is true for it. It takes priority over `ILookup`.
 - The printer has one rule for an instance. `str`, `print`, `println` and
   `format` use `-print`, else `toString`, else `#<Name>`, also inside
   collections. `pr-str` and `prn` use `-print`, else `#<Name>`. Before, a

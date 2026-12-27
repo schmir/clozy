@@ -90,3 +90,21 @@ not.
   (3 2 1) true false true true false
   ([2 :b] [1 :a]) (3 2 1) (2 1) nil nil
   :TypeMismatch :TypeMismatch :r
+
+A type with IFn is called as a function with 0 to 4 arguments. It takes
+priority over ILookup. A call with a number of arguments that no method takes
+is an ArityMismatch.
+
+  $ cat > ifn.clj <<'EOF'
+  > (deftype F [k] IFn (-invoke [_] [k]) (-invoke [_ a] [k a]) (-invoke [_ a b] [k a b]))
+  > (deftype L [] IFn (-invoke [_ a] :fn) ILookup (-lookup [_ k] :lk) (-lookup [_ k nf] :lk))
+  > (deftype N [])
+  > (def f (->F 1))
+  > (prn (f) (f 2) (f 2 3) (map f [1 2]) (apply f [4 5]) (ifn? f) (ifn? (->N)))
+  > (prn ((->L) 1) (get (->L) 1) ((reify IFn (-invoke [_ a b c d] :four)) 1 2 3 4))
+  > (prn (try (f 1 2 3) (catch e (:error e))) (try (f 1 2 3 4 5) (catch e (:error e))) (try ((->N)) (catch e (:error e))))
+  > EOF
+  $ clozy ifn.clj
+  [1] [1 2] [1 2 3] ([1 1] [1 2]) [1 4 5] true false
+  :fn :lk :four
+  :ArityMismatch :ArityMismatch :NotAFunction

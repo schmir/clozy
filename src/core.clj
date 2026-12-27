@@ -932,7 +932,8 @@
       (map? x)
       (set? x)
       (vector? x)
-      (%has-protocol? ILookup x)))
+      (%has-protocol? ILookup x)
+      (%has-protocol? IFn x)))
 
 ; The text before the first /, as in Clojure. The symbol / has no namespace.
 (defn namespace [x]
@@ -2029,6 +2030,15 @@
 (defprotocol IPrint
   (-print [x readable]))
 
+; Calling an instance as a function, (x a b), calls -invoke with the arguments.
+; The method takes 0 to 4 arguments. A call with more is an ArityMismatch.
+(defprotocol IFn
+  (-invoke [x]
+           [x a]
+           [x a b]
+           [x a b c]
+           [x a b c d]))
+
 ; A marker for a type whose instances have an order, like a list or a vector.
 ; It has no methods and no bit: only sequential? reads it.
 (defprotocol Sequential)
@@ -2048,7 +2058,7 @@
 ; The list P in src/vm.zig has the same order.
 (def %flagged
   [Seqable Counted ILookup Associative IPersistentMap IPersistentCollection IPersistentSet Indexed
-   IDeref Comparable IEquiv IHash IPrint])
+   IDeref Comparable IEquiv IHash IPrint IFn])
 
 ; count uses -count when the type has Counted, and counts the items of -seq
 ; otherwise.
@@ -2093,6 +2103,12 @@
 (defn %inst-map? [x] true)
 (defn %inst-set? [x] true)
 (defn %inst-deref [x] (-deref x))
+(defn %inst-invoke
+  ([x] (-invoke x))
+  ([x a] (-invoke x a))
+  ([x a b] (-invoke x a b))
+  ([x a b c] (-invoke x a b c))
+  ([x a b c d] (-invoke x a b c d)))
 
 (defn %inst-assoc [x & kvs]
   (when (odd? (count kvs))

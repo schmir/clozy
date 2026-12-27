@@ -710,8 +710,8 @@ test "the arguments of an inlined call stay alive when a later one collects" {
 test "the protocol bits match %flagged of core.clj" {
     // Bit i of the protocols of a type is the protocol at place i in %flagged.
     const L = @import("rt/layout.zig");
-    const names = [_][]const u8{ "Seqable", "Counted", "ILookup", "Associative", "IPersistentMap", "IPersistentCollection", "IPersistentSet", "Indexed", "IDeref", "Comparable", "IEquiv", "IHash", "IPrint" };
-    const bits = [_]usize{ L.Protocol.seqable, L.Protocol.counted, L.Protocol.lookup, L.Protocol.associative, L.Protocol.map, L.Protocol.collection, L.Protocol.set, L.Protocol.indexed, L.Protocol.deref, L.Protocol.comparable, L.Protocol.equiv, L.Protocol.hash, L.Protocol.print };
+    const names = [_][]const u8{ "Seqable", "Counted", "ILookup", "Associative", "IPersistentMap", "IPersistentCollection", "IPersistentSet", "Indexed", "IDeref", "Comparable", "IEquiv", "IHash", "IPrint", "IFn" };
+    const bits = [_]usize{ L.Protocol.seqable, L.Protocol.counted, L.Protocol.lookup, L.Protocol.associative, L.Protocol.map, L.Protocol.collection, L.Protocol.set, L.Protocol.indexed, L.Protocol.deref, L.Protocol.comparable, L.Protocol.equiv, L.Protocol.hash, L.Protocol.print, L.Protocol.invoke };
     const src = @embedFile("core.clj");
     const start = std.mem.indexOf(u8, src, "(def %flagged").?;
     const open = std.mem.indexOfScalarPos(u8, src, start, '[').?;

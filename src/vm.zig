@@ -209,6 +209,16 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (kind == L.Kind.function) err.fatal("ArityMismatch");
         // A multimethod: call its dispatch function with the same arguments.
         if (kind == L.Kind.multifn) return invoke(ip, fp, vm, word(c, 1).*, call.args, call.n);
+        // An instance with the IFn protocol is called by its -invoke method.
+        if (protocolsOf(c) & P.invoke != 0) {
+            if (globalByName(vm, "%inst-invoke")) |f| {
+                var a: [5]Value = undefined;
+                if (call.n > 4) err.fatal("ArityMismatch");
+                a[0] = c;
+                for (0..call.n) |k| a[1 + k] = call.args[k];
+                return hookCall(ip, fp, vm, f, a[0 .. 1 + call.n]);
+            }
+        }
         // An instance with the ILookup protocol is called as get.
         if (protocolsOf(c) & P.lookup != 0) {
             if (call.n < 1 or call.n > 2) err.fatal("ArityMismatch");
