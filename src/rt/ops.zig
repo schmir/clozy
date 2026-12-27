@@ -190,6 +190,14 @@ fn isUserMapOrSet(x: Value) bool {
     return v.isObject(x) and v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & map_or_set_protocols != 0 and sortedKind(x) == .none;
 }
 
+/// The map with the items of x, when x is an instance of a map type (also a
+/// sorted map). Otherwise null.
+pub fn mapInstanceAsPlain(x: Value) ?Value {
+    if (!v.isObject(x) or v.kindOf(x) != v.Kind.instance) return null;
+    if (v.getNum(v.get(x, 0), 5) & L.Protocol.map == 0) return null;
+    return plainOf(x);
+}
+
 fn plainOf(x: Value) Value {
     const f = plain_hook orelse @import("err.zig").fatal("Unsupported: a map or set type is used while no program runs");
     return f(x);

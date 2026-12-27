@@ -328,6 +328,7 @@ fn conj1(coll: Value, x: Value) Value {
                 }
                 break :blk out;
             }
+            if (ops.mapInstanceAsPlain(x)) |plain| break :blk conj1(coll, plain);
             fatal("TypeMismatch");
         },
         else => fatal("TypeMismatch"),

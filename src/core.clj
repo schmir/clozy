@@ -291,10 +291,27 @@
    (let [r (apply %format-try fmt a b more)]
      (if r r (apply %format fmt (%str-arg a) (%str-arg b) (%map-str-args more))))))
 
+; True when the type of x implements the protocol p, by extend, deftype or
+; reify. An extension to Object does not count.
+(defn %has-protocol? [p x]
+  (let [t (type x)]
+    (if (contains? (deref (get p :impls)) t)
+      true
+      (contains? (%type-inline-impls t) p))))
+
+; The seq of an instance of a type with Seqable. Any other value stays.
+(defn %as-seq [x]
+  (if (%has-protocol? Seqable x) (seq x) x))
+
 (defn string/join
-  ([coll] (let [r (%join-try coll)] (if r r (%string/join (%map-str-args coll)))))
+  ([coll]
+   (let [coll (%as-seq coll)
+         r (%join-try coll)]
+     (if r r (%string/join (%map-str-args coll)))))
   ([sep coll]
-   (let [r (%join-try sep coll)] (if r r (%string/join (%str-arg sep) (%map-str-args coll))))))
+   (let [coll (%as-seq coll)
+         r (%join-try sep coll)]
+     (if r r (%string/join (%str-arg sep) (%map-str-args coll))))))
 
 ; The text with each match of re (or the first, when n is 1) replaced by what f
 ; gives for the match. f gets what re-find gives.
@@ -1992,7 +2009,12 @@
   [Seqable Counted ILookup Associative IPersistentMap IPersistentCollection IPersistentSet Indexed
    IDeref])
 
-(defn %inst-count [x] (-count x))
+; count uses -count when the type has Counted, and counts the items of -seq
+; otherwise.
+(defn %inst-count [x]
+  (if (%has-protocol? Counted x)
+    (-count x)
+    (count (%inst-seq x))))
 (defn %inst-seq [x] (seq (-seq x)))
 ; A sorted collection gives its first item without making the list of all
 ; items.
@@ -2002,7 +2024,7 @@
 (defn %inst-next [x] (next (%inst-seq x)))
 ; empty? asks -count when the type has it, so that it does not make the seq.
 (defn %inst-empty? [x]
-  (if (contains? (deref (get Counted :impls)) (type x))
+  (if (%has-protocol? Counted x)
     (zero? (-count x))
     (nil? (%inst-seq x))))
 (defn %inst-empty [x] (-empty x))

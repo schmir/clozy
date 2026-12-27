@@ -257,17 +257,17 @@ members.
 **Protocols for builtins:** A `deftype`, `reify` or `extend` can implement
 these protocols. The builtins in the last column then work on the type.
 
-| Protocol                | Methods                 | Builtins                                        |
-| ----------------------- | ----------------------- | ----------------------------------------------- |
-| `Seqable`               | `-seq`                  | `seq first rest next empty? vec set cons apply` |
-| `Counted`               | `-count`                | `count empty?`                                  |
-| `ILookup`               | `-lookup -contains-key` | `get contains?`, calling the value              |
-| `Associative`           | `-assoc`                | `assoc`                                         |
-| `IPersistentMap`        | `-dissoc`               | `map? dissoc keys vals =`                       |
-| `IPersistentCollection` | `-conj -empty`          | `conj empty`                                    |
-| `IPersistentSet`        | `-disjoin`              | `set? disj =`                                   |
-| `Indexed`               | `-nth`                  | `nth`                                           |
-| `IDeref`                | `-deref`                | `deref`                                         |
+| Protocol                | Methods                 | Builtins                                                        |
+| ----------------------- | ----------------------- | --------------------------------------------------------------- |
+| `Seqable`               | `-seq`                  | `seq first rest next empty? vec set cons apply count keys vals` |
+| `Counted`               | `-count`                | `count empty?`                                                  |
+| `ILookup`               | `-lookup -contains-key` | `get contains?`, calling the value                              |
+| `Associative`           | `-assoc`                | `assoc`                                                         |
+| `IPersistentMap`        | `-dissoc`               | `map? dissoc keys vals =`                                       |
+| `IPersistentCollection` | `-conj -empty`          | `conj empty`                                                    |
+| `IPersistentSet`        | `-disjoin`              | `set? disj =`                                                   |
+| `Indexed`               | `-nth`                  | `nth`                                                           |
+| `IDeref`                | `-deref`                | `deref`                                                         |
 
 `-seq` gives a seq, or `nil` when there is no item. `empty?` uses `-count`
 for a type that has `Counted`, and `-seq` for any other `Seqable` type.

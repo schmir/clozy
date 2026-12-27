@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- `count`, `keys`, `vals` and `string/join` take a type that has only
+  `Seqable`. `conj` of a map takes a map type, also a sorted map, so `merge`
+  does too. Before, they raised `TypeMismatch`.
 - `reduce`, `map`, `filter`, `mapv`, `filterv`, `some` and `every?` read a
   vector by index. They are 30 to 50 percent faster on a vector.
 - `=` compares collections that hold sorted maps and sets, or other map and
