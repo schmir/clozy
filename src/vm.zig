@@ -196,16 +196,12 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (kind == L.Kind.function) err.fatal("ArityMismatch");
         // A multimethod: call its dispatch function with the same arguments.
         if (kind == L.Kind.multifn) return invoke(ip, fp, vm, word(c, 1).*, call.args, call.n);
-        // A sorted map or set is called as get.
-        if (isSorted(c)) {
+        // An instance with the ILookup protocol is called as get.
+        if (protocolsOf(c) & P.lookup != 0) {
             if (call.n < 1 or call.n > 2) err.fatal("ArityMismatch");
             var a: [3]Value = undefined;
             a[0] = c;
             for (0..call.n) |k| a[1 + k] = call.args[k];
-            const get_hook = comptime blk: {
-                for (hooked, 0..) |x, k| if (std.mem.eql(u8, x, "get")) break :blk k;
-                unreachable;
-            };
             if (hookTarget(vm, get_hook)) |f| return hookCall(ip, fp, vm, f, a[0 .. 1 + call.n]);
         }
         const get_id = comptime builtinNumber("get");
@@ -454,48 +450,54 @@ pub fn op_poll(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     return next(ip + 1, fp, vm);
 }
 
-/// Builtins that an instance can take over (ADR 0023). When an argument of a
-/// call is a fitting instance, the call goes to the core function %inst-NAME
-/// with the same arguments, and that function uses the protocols of the type.
-/// There are two classes. The builtins of `seq_hooked` read a sequence: an
-/// instance of any type that implements the Seqable protocol takes them over.
-/// The others need a sorted collection (PersistentTreeMap or
-/// PersistentTreeSet of core.clj). `apply` is not a builtin, but it takes over
-/// in the same way when its last argument is a Seqable instance (%inst-apply).
-const hooked = [_][]const u8{
-    "=",         "map?",  "set?", "empty?", "conj", "assoc", "dissoc", "disj", "get",
-    "contains?", "count", "nth",  "keys",   "vals", "seq",   "first",  "rest", "next",
-    "empty",     "vec",   "set",  "cons",
+/// The protocols that builtins can hand over to an instance (ADR 0023). The
+/// number of a protocol is its place in %flagged in core.clj, and a type has
+/// the bit of each protocol that it implements (%flag-type!).
+const P = struct {
+    const seqable = 1 << 0;
+    const counted = 1 << 1;
+    const lookup = 1 << 2;
+    const associative = 1 << 3;
+    const map = 1 << 4;
+    const collection = 1 << 5;
+    const set = 1 << 6;
+    const indexed = 1 << 7;
+    const deref = 1 << 8;
 };
 
-const seq_hooked = [_][]const u8{ "seq", "first", "rest", "next", "empty?", "vec", "set", "cons" };
+const Hook = struct { name: []const u8, mask: u32 };
 
-fn isSeqHooked(name: []const u8) bool {
-    inline for (seq_hooked) |n| if (std.mem.eql(u8, n, name)) return true;
-    return false;
-}
-
-/// True when the call of the hooked builtin h (an index plus 1 in `hook_of`)
-/// has an instance to take over. The first argument of `cons` is an element,
-/// so only its second argument counts.
-fn wantsHook(h: usize, args: []const Value) bool {
-    const seq_class = comptime blk: {
-        var t: [hooked.len + 1]bool = @splat(false);
-        for (hooked, 0..) |x, k| t[k + 1] = isSeqHooked(x);
-        break :blk t;
-    };
-    const cons_hook = comptime blk: {
-        for (hooked, 0..) |x, k| if (std.mem.eql(u8, x, "cons")) break :blk k + 1;
-        unreachable;
-    };
-    if (h == cons_hook) return args.len == 2 and isSeqable(args[1]);
-    if (seq_class[h]) {
-        for (args) |a| if (isSeqable(a)) return true;
-    } else {
-        for (args) |a| if (isSorted(a)) return true;
-    }
-    return false;
-}
+/// Builtins that an instance can take over. When the first argument of a call
+/// is an instance of a type with a bit of the mask (for `=` any argument, for
+/// `cons` the second), the call goes to the core function %inst-NAME with the
+/// same arguments, and that function uses the protocols of the type. `apply`
+/// is not a builtin, but it takes over in the same way when its last argument
+/// is a Seqable instance (%inst-apply).
+const hooked = [_]Hook{
+    .{ .name = "=", .mask = P.map | P.set },
+    .{ .name = "map?", .mask = P.map },
+    .{ .name = "set?", .mask = P.set },
+    .{ .name = "seq", .mask = P.seqable },
+    .{ .name = "first", .mask = P.seqable },
+    .{ .name = "rest", .mask = P.seqable },
+    .{ .name = "next", .mask = P.seqable },
+    .{ .name = "empty?", .mask = P.seqable },
+    .{ .name = "vec", .mask = P.seqable },
+    .{ .name = "set", .mask = P.seqable },
+    .{ .name = "cons", .mask = P.seqable },
+    .{ .name = "count", .mask = P.counted },
+    .{ .name = "get", .mask = P.lookup },
+    .{ .name = "contains?", .mask = P.lookup },
+    .{ .name = "assoc", .mask = P.associative },
+    .{ .name = "dissoc", .mask = P.map },
+    .{ .name = "keys", .mask = P.map },
+    .{ .name = "vals", .mask = P.map },
+    .{ .name = "conj", .mask = P.collection },
+    .{ .name = "empty", .mask = P.collection },
+    .{ .name = "disj", .mask = P.set },
+    .{ .name = "nth", .mask = P.indexed },
+    .{ .name = "deref", .mask = P.deref },
+};
 
 /// The index in `hooked` plus 1 of each builtin, or 0.
 const hook_of = blk: {
@@ -504,24 +506,38 @@ const hook_of = blk: {
     var t: [names.len]u8 = @splat(0);
     for (hooked, 0..) |h, k| {
         for (names, 0..) |n, i| {
-            if (std.mem.eql(u8, n, h)) t[i] = k + 1;
+            if (std.mem.eql(u8, n, h.name)) t[i] = k + 1;
         }
     }
     break :blk t;
 };
 
-/// True for an instance of PersistentTreeMap or PersistentTreeSet of core.clj.
-fn isSorted(v: Value) bool {
-    if (!isObject(v) or word(v, 0).* & 0xff != L.Kind.instance) return false;
-    const name = val.stringBytes(val.get(val.get(v, 0), 0));
-    return std.mem.eql(u8, name, "PersistentTreeMap") or std.mem.eql(u8, name, "PersistentTreeSet");
+const equal_hook = hookIndex("=");
+const cons_hook = hookIndex("cons");
+const get_hook = hookIndex("get");
+
+fn hookIndex(comptime name: []const u8) usize {
+    for (hooked, 0..) |h, k| if (std.mem.eql(u8, h.name, name)) return k;
+    @compileError("no hook " ++ name);
 }
 
-/// True for an instance of a type that implements the Seqable protocol. The
-/// type has its -seq method in word 5 (%set-seqable!).
-fn isSeqable(v: Value) bool {
-    if (!isObject(v) or word(v, 0).* & 0xff != L.Kind.instance) return false;
-    return val.get(val.get(v, 0), 5) != nil;
+/// The bits of the protocols that the type of v implements, or 0 when v is not
+/// an instance.
+fn protocolsOf(v: Value) u32 {
+    if (!isObject(v) or word(v, 0).* & 0xff != L.Kind.instance) return 0;
+    return @intCast(val.getNum(val.get(v, 0), 5));
+}
+
+/// True when the call of the hooked builtin h (an index plus 1 in `hook_of`)
+/// has an instance to take over.
+fn wantsHook(h: usize, args: []const Value) bool {
+    const mask = hooked[h - 1].mask;
+    if (h - 1 == equal_hook) {
+        for (args) |a| if (protocolsOf(a) & mask != 0) return true;
+        return false;
+    }
+    const at: usize = if (h - 1 == cons_hook) 1 else 0;
+    return args.len > at and protocolsOf(args[at]) & mask != 0;
 }
 
 /// The function value of the global with this name, or null.
@@ -542,7 +558,7 @@ fn globalByName(vm: *Vm, name: []const u8) ?Value {
 fn hookTarget(vm: *Vm, h: usize) ?Value {
     const names = comptime blk: {
         var n: [hooked.len][]const u8 = undefined;
-        for (hooked, 0..) |x, k| n[k] = "%inst-" ++ x;
+        for (hooked, 0..) |x, k| n[k] = "%inst-" ++ x.name;
         break :blk n;
     };
     return globalByName(vm, names[h]);
@@ -680,7 +696,7 @@ fn slow_call_prelude(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
                 a[n] = a[k];
                 n += 1;
             }
-            if (isSeqable(a[call.n - 1])) {
+            if (protocolsOf(a[call.n - 1]) & P.seqable != 0) {
                 if (globalByName(vm, "%inst-apply")) |h| return hookCall(ip, fp, vm, h, a[0..call.n]);
             }
             var it = seq.seqOf(a[call.n - 1]);
@@ -767,7 +783,7 @@ fn slow_apply(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     }
     vm.cur_ip = ip;
     vm.cur_fp = fp;
-    if (isSeqable(fp[i.b + regs - 1])) {
+    if (protocolsOf(fp[i.b + regs - 1]) & P.seqable != 0) {
         if (globalByName(vm, "%inst-apply")) |f| return hookCall(ip, fp, vm, f, (fp + i.b)[0..regs]);
     }
     var s = seq.seqOf(fp[i.b + regs - 1]);

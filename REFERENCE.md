@@ -247,11 +247,27 @@ and they do not have `subseq` or `rsubseq`. `=` compares them with hash maps
 and sets by content, but a sorted collection inside another collection is
 equal only to itself.
 
-**Seqable:** `(defprotocol Seqable (-seq [x]))`. A `deftype` that implements
-`-seq` (it gives a seq, or `nil` when there is no item) can be read as a
-sequence: `seq`, `first`, `rest`, `next`, `empty?`, `vec`, `set`, `cons` and
-`apply` take it, and so do the functions built on them. It does not give
-`count`, `get` or `nth`.
+**Protocols for builtins:** A `deftype`, `reify` or `extend` can implement
+these protocols. The builtins in the last column then work on the type.
+
+| Protocol                | Methods                 | Builtins                                        |
+| ----------------------- | ----------------------- | ----------------------------------------------- |
+| `Seqable`               | `-seq`                  | `seq first rest next empty? vec set cons apply` |
+| `Counted`               | `-count`                | `count`                                         |
+| `ILookup`               | `-lookup -contains-key` | `get contains?`, calling the value              |
+| `Associative`           | `-assoc`                | `assoc`                                         |
+| `IPersistentMap`        | `-dissoc`               | `map? dissoc keys vals =`                       |
+| `IPersistentCollection` | `-conj -empty`          | `conj empty`                                    |
+| `IPersistentSet`        | `-disjoin`              | `set? disj =`                                   |
+| `Indexed`               | `-nth`                  | `nth`                                           |
+| `IDeref`                | `-deref`                | `deref`                                         |
+
+`-seq` gives a seq, or `nil` when there is no item. `-lookup` and `-nth`
+take an optional not-found value. A protocol gives only its own builtins, so
+a map type also needs `Seqable`, `Counted` and `ILookup` for `keys` and `=`.
+Functions that use these builtins, such as `map`, `reduce` and `sort`, work
+too. The sorted collections are made this way. Printing and `=` inside
+another collection do not call the methods.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`

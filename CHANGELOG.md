@@ -4,10 +4,12 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
-- Add the protocol `Seqable` with the method `-seq`. A `deftype` that
-  implements it works with `seq`, `first`, `rest`, `next`, `empty?`, `vec`,
-  `set`, `cons` and `apply`, and so with the functions that use them, such
-  as `map`, `reduce` and `sort`.
+- Add the protocols `Seqable`, `Counted`, `ILookup`, `Associative`,
+  `IPersistentMap`, `IPersistentCollection`, `IPersistentSet`, `Indexed` and
+  `IDeref`. A `deftype` or `reify` that implements one works with the
+  builtins of the protocol (`seq`, `count`, `get`, `assoc`, `conj`, `nth`,
+  `deref` and others), and so with the functions that use them, such as
+  `map`, `reduce` and `sort`. See `REFERENCE.md`.
 - Add `sorted-map`, `sorted-set`, `sorted-map-by`, `sorted-set-by` and
   `sorted?`. They are `deftype`s in the core library. `get`, `assoc`, `seq`,
   `count`, `conj`, `=` and the other core functions work on them, and `rseq`

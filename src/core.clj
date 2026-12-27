@@ -1772,7 +1772,9 @@
       (let [p (%require-protocol (nth entry 0))
             mmap (nth entry 1)]
         (%check-proto-impl p mmap)))
-    (%make-type "reify" fields 0 protos to-string)))
+    (let [t (%make-type "reify" fields 0 protos to-string)]
+      (doseq [entry protos] (%flag-protocol! t (nth entry 0)))
+      t)))
 
 (defn %init-reify-type [cache fields proto-map]
   (let [t (%make-reify-type fields proto-map)]
@@ -1789,6 +1791,13 @@
 (defprotocol Seqable
   (-seq [x]))
 
+; Tell the VM that the type implements the protocol, if builtins hand it over
+; (ADR 0023).
+(defn %flag-protocol! [t p]
+  (loop [i 0]
+    (when (< i (count %flagged))
+      (if (identical? p (nth %flagged i)) (%flag-type! t i) (recur (inc i))))))
+
 (defn extend [atype & proto+mmaps]
   (%check-type-or-nil atype)
   (when (odd? (count proto+mmaps))
@@ -1802,7 +1811,7 @@
       (let [p (%require-protocol proto)]
         (%check-proto-impl p mmap)
         (swap! (get p :impls) assoc atype mmap)
-        (when (identical? p Seqable) (%set-seqable! atype (get mmap :-seq)))
+        (%flag-protocol! atype p)
         (doseq [[mkw spec] (get p :sigs)]
           (let [tbl (get spec :table)]
             (if (contains? mmap mkw)
@@ -1882,99 +1891,100 @@
 ; name that Clojure and Babashka use.
 (def *command-line-args* (seq (command-line-args)))
 
-; Sorted collections that are deftypes (ADR 0023). When the first argument of
-; get, count, seq, assoc and some other builtins is an instance of
-; PersistentTreeMap or PersistentTreeSet, the VM calls the function %inst-NAME
-; of this file. The function uses the %Coll protocol.
-(defprotocol %Coll
-  (%coll-kind [x])
-  (%coll-count [x])
-  (%coll-get [x k nf])
-  (%coll-assoc [x k v])
-  (%coll-dissoc [x k])
-  (%coll-contains [x k])
-  (%coll-empty [x]))
+; Protocols that builtins hand over to an instance (ADR 0023). When the first
+; argument of get, count, seq, assoc and some other builtins is an instance of a
+; type that implements the fitting protocol, the VM calls the function
+; %inst-NAME of this file, and that function calls the method of the protocol.
+; A type implements a protocol with deftype, reify or extend. Seqable (above)
+; is the protocol for seq, first, rest, next, empty?, vec, set, cons and apply.
+(defprotocol Counted
+  (-count [x]))
 
-(defn %coll-instance? [x]
-  (let [t (type x)]
-    (and (some? t) (contains? (deref (get %Coll :impls)) t))))
+; get, contains?, and calling the instance as a function.
+(defprotocol ILookup
+  (-lookup [x k]
+           [x k nf])
+  (-contains-key [x k]))
 
-(defn %inst-impl [x]
-  (if (%coll-instance? x) x (%type-mismatch)))
+(defprotocol Associative
+  (-assoc [x k v]))
 
-(defn %inst-count [x] (%coll-count (%inst-impl x)))
+; map?, dissoc, keys and vals, and = when the other value is a map.
+(defprotocol IPersistentMap
+  (-dissoc [x k]))
+
+; conj and empty.
+(defprotocol IPersistentCollection
+  (-conj [x e])
+  (-empty [x]))
+
+; set?, disj, and = when the other value is a set.
+(defprotocol IPersistentSet
+  (-disjoin [x k]))
+
+(defprotocol Indexed
+  (-nth [x i]
+        [x i nf]))
+
+(defprotocol IDeref
+  (-deref [x]))
+
+; The place of a protocol in this vector is its bit in the descriptor of a type.
+; The list P in src/vm.zig has the same order.
+(def %flagged
+  [Seqable Counted ILookup Associative IPersistentMap IPersistentCollection IPersistentSet Indexed
+   IDeref])
+
+(defn %inst-count [x] (-count x))
 (defn %inst-seq [x] (seq (-seq x)))
 (defn %inst-first [x] (first (%inst-seq x)))
 (defn %inst-rest [x] (rest (%inst-seq x)))
 (defn %inst-next [x] (next (%inst-seq x)))
 (defn %inst-empty? [x] (nil? (%inst-seq x)))
-(defn %inst-empty [x] (%coll-empty (%inst-impl x)))
+(defn %inst-empty [x] (-empty x))
 (defn %inst-vec [x] (vec (%inst-seq x)))
 (defn %inst-set [x] (set (%inst-seq x)))
 (defn %inst-cons [x coll] (cons x (seq coll)))
 
-; (apply f a b sorted) calls f with a, b and the items of the sorted collection.
+; (apply f a b x) calls f with a, b and the items of the Seqable x.
 (defn %inst-apply [f & args]
   (let [r (reverse args)]
     (apply f (reduce (fn [acc x] (cons x acc)) (seq (first r)) (rest r)))))
 
-(defn %inst-nth [x & args] (apply nth (%inst-seq x) args))
+(defn %inst-nth
+  ([x i] (-nth x i))
+  ([x i nf] (-nth x i nf)))
 (defn %inst-get
-  ([x k] (%coll-get (%inst-impl x) k nil))
-  ([x k nf] (%coll-get (%inst-impl x) k nf)))
-(defn %inst-contains? [x k] (%coll-contains (%inst-impl x) k))
-(defn %inst-map? [x] (and (%coll-instance? x) (= :map (%coll-kind x))))
-(defn %inst-set? [x] (and (%coll-instance? x) (= :set (%coll-kind x))))
+  ([x k] (-lookup x k nil))
+  ([x k nf] (-lookup x k nf)))
+(defn %inst-contains? [x k] (-contains-key x k))
+(defn %inst-map? [x] true)
+(defn %inst-set? [x] true)
+(defn %inst-deref [x] (-deref x))
 
 (defn %inst-assoc [x & kvs]
-  (when-not (= :map (%coll-kind (%inst-impl x))) (%type-mismatch))
   (when (odd? (count kvs))
     (throw (ex-info "assoc expects an even number of arguments after the collection" {})))
-  (loop [m (%inst-impl x)
+  (loop [m x
          s (seq kvs)]
-    (if s (recur (%coll-assoc m (first s) (first (next s))) (next (next s))) m)))
+    (if s (recur (-assoc m (first s) (first (next s))) (next (next s))) m)))
 
 (defn %inst-dissoc [x & ks]
-  (when-not (= :map (%coll-kind (%inst-impl x))) (%type-mismatch))
-  (reduce (fn [m k] (%coll-dissoc m k)) (%inst-impl x) ks))
+  (reduce (fn [m k] (-dissoc m k)) x ks))
 
 (defn %inst-disj [x & ks]
-  (reduce (fn [m k] (%coll-dissoc m k)) (%inst-impl x) ks))
+  (reduce (fn [m k] (-disjoin m k)) x ks))
 
 (defn %inst-conj [x & es]
-  (let [x (%inst-impl x)
-        map? (= :map (%coll-kind x))]
-    (reduce (fn [m e]
-              (cond
-                (nil? e)
-                  m
-                (not map?)
-                  (%coll-assoc m e e)
-                (vector? e)
-                  (do (when-not (= 2 (count e))
-                        (throw (ex-info "Vector arg to map conj must be a pair" {})))
-                      (%coll-assoc m (nth e 0) (nth e 1)))
-                :else
-                  (reduce (fn [m2 p] (%coll-assoc m2 (nth p 0) (nth p 1))) m (seq e))))
-            x
-            es)))
+  (reduce (fn [m e] (-conj m e)) x es))
 
-(defn %inst-keys [x]
-  (let [x (%inst-impl x)]
-    (when-not (= :map (%coll-kind x)) (%type-mismatch))
-    (seq (map first (%inst-seq x)))))
+(defn %inst-keys [x] (seq (map first (%inst-seq x))))
+(defn %inst-vals [x] (seq (map second (%inst-seq x))))
 
-(defn %inst-vals [x]
-  (let [x (%inst-impl x)]
-    (when-not (= :map (%coll-kind x)) (%type-mismatch))
-    (seq (map second (%inst-seq x)))))
-
-; The kind, :map or :set, of a collection that is a built-in map or set or
-; implements %Coll. Otherwise nil.
+; The kind, :map or :set, of a built-in map or set, or of an instance that
+; implements IPersistentMap or IPersistentSet. Otherwise nil.
 (defn %coll-kind-of [x]
   (cond
-    (%coll-instance? x)
-      (%coll-kind x)
     (map? x)
       :map
     (set? x)
@@ -1982,6 +1992,8 @@
     :else
       nil))
 
+; Maps and sets are equal when they have the same items. = on an instance uses
+; count, contains?, get and seq, so the type needs the protocols for them.
 (defn %coll-equal [a b]
   (let [ka (%coll-kind-of a)]
     (cond
@@ -2046,45 +2058,62 @@
 (deftype PersistentTreeMap [cmp ks vs]
   Seqable
     (-seq [_] (seq (map vector ks vs)))
-  %Coll
-    (%coll-kind [_] :map)
-    (%coll-count [_] (count ks))
-    (%coll-get [_ k nf]
+  Counted
+    (-count [_] (count ks))
+  ILookup
+    (-lookup [_ k] (-lookup _ k nil))
+    (-lookup [_ k nf]
       (let [r (%sorted-find cmp ks k)]
         (if (nth r 1) (nth vs (nth r 0)) nf)))
-    (%coll-contains [_ k] (nth (%sorted-find cmp ks k) 1))
-    (%coll-assoc [_ k v]
+    (-contains-key [_ k] (nth (%sorted-find cmp ks k) 1))
+  Associative
+    (-assoc [_ k v]
       (let [r (%sorted-find cmp ks k)
             i (nth r 0)]
         (if (nth r 1)
           (PersistentTreeMap. cmp ks (assoc vs i v))
           (PersistentTreeMap. cmp (%vec-insert ks i k) (%vec-insert vs i v)))))
-    (%coll-dissoc [m k]
+  IPersistentMap
+    (-dissoc [m k]
       (let [r (%sorted-find cmp ks k)
             i (nth r 0)]
         (if (nth r 1)
           (PersistentTreeMap. cmp (%vec-remove ks i) (%vec-remove vs i))
           m)))
-    (%coll-empty [_] (PersistentTreeMap. cmp [] [])))
+  IPersistentCollection
+    (-conj [m e]
+      (cond
+        (nil? e)
+          m
+        (vector? e)
+          (do (when-not (= 2 (count e))
+                (throw (ex-info "Vector arg to map conj must be a pair" {})))
+              (-assoc m (nth e 0) (nth e 1)))
+        :else
+          (reduce (fn [m2 p] (-assoc m2 (nth p 0) (nth p 1))) m (seq e))))
+    (-empty [_] (PersistentTreeMap. cmp [] [])))
 
 ; A set in the order of a comparator, in one vector.
 (deftype PersistentTreeSet [cmp ks]
   Seqable
     (-seq [_] (seq ks))
-  %Coll
-    (%coll-kind [_] :set)
-    (%coll-count [_] (count ks))
-    (%coll-get [_ k nf]
+  Counted
+    (-count [_] (count ks))
+  ILookup
+    (-lookup [_ k] (-lookup _ k nil))
+    (-lookup [_ k nf]
       (let [r (%sorted-find cmp ks k)]
         (if (nth r 1) (nth ks (nth r 0)) nf)))
-    (%coll-contains [_ k] (nth (%sorted-find cmp ks k) 1))
-    (%coll-assoc [s k _]
-      (let [r (%sorted-find cmp ks k)]
-        (if (nth r 1) s (PersistentTreeSet. cmp (%vec-insert ks (nth r 0) k)))))
-    (%coll-dissoc [s k]
+    (-contains-key [_ k] (nth (%sorted-find cmp ks k) 1))
+  IPersistentSet
+    (-disjoin [s k]
       (let [r (%sorted-find cmp ks k)]
         (if (nth r 1) (PersistentTreeSet. cmp (%vec-remove ks (nth r 0))) s)))
-    (%coll-empty [_] (PersistentTreeSet. cmp [])))
+  IPersistentCollection
+    (-conj [s e]
+      (let [r (%sorted-find cmp ks e)]
+        (if (nth r 1) s (PersistentTreeSet. cmp (%vec-insert ks (nth r 0) e)))))
+    (-empty [_] (PersistentTreeSet. cmp [])))
 
 (defn sorted-map-by [cmp & kvs]
   (when (odd? (count kvs))

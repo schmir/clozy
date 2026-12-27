@@ -149,5 +149,5 @@ pub const core = [_][]const u8{
     "%re-parts",
     "%string/replace",
     "%string/replace-first",
-    "%set-seqable!",
+    "%flag-type!",
 };

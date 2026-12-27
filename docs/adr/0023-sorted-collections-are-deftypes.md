@@ -1,4 +1,4 @@
-# Deftypes can be sequences, and sorted collections are deftypes
+# Builtins hand over to deftypes, and sorted collections are deftypes
 
 Status: accepted
 
@@ -14,28 +14,37 @@ The core functions are builtins (ADR 0011), and they do not look at the
 protocols of a `deftype` (ADR 0017). To let them work on a sorted
 collection:
 
-- The public protocol `Seqable` (method `-seq`) says that a type is a
-  sequence. `extend` stores the `-seq` method in the type descriptor (word
-  5, `%set-seqable!`), so the VM tests for the protocol without a lookup.
-- The types also implement the internal protocol `%Coll`: count, get, assoc,
-  dissoc and so on.
-- `src/vm.zig` has a list of builtins (`hooked`). When an argument of a call
-  is a fitting instance, the VM calls the core function `%inst-NAME` with
-  the same arguments instead of the builtin. There are two classes:
-  - `seq`, `first`, `rest`, `next`, `empty?`, `vec`, `set` and `cons` (its
-    second argument) take any instance of a type that implements `Seqable`.
-    `apply` with such an instance as its last argument calls `%inst-apply`,
-    which gives `apply` the `seq` of the instance.
-  - `get`, `assoc`, `dissoc`, `conj`, `count`, `keys` and the others, and
-    `=`, need a sorted collection, which the VM finds by the name of the
-    type (`PersistentTreeMap` or `PersistentTreeSet`). Calling such an
-    instance as a function is `get`.
+- There are public protocols for the builtins. A type implements one with
+  `deftype`, `reify` or `extend`:
 
-  The check is in the three places that call a builtin, and it costs one
-  table lookup for a builtin that is not in the list.
+  | Protocol                | Methods                 | Builtins                                        |
+  | ----------------------- | ----------------------- | ----------------------------------------------- |
+  | `Seqable`               | `-seq`                  | `seq first rest next empty? vec set cons apply` |
+  | `Counted`               | `-count`                | `count`                                         |
+  | `ILookup`               | `-lookup -contains-key` | `get contains?`, calling the instance           |
+  | `Associative`           | `-assoc`                | `assoc`                                         |
+  | `IPersistentMap`        | `-dissoc`               | `map? dissoc keys vals =`                       |
+  | `IPersistentCollection` | `-conj -empty`          | `conj empty`                                    |
+  | `IPersistentSet`        | `-disjoin`              | `set? disj =`                                   |
+  | `Indexed`               | `-nth`                  | `nth`                                           |
+  | `IDeref`                | `-deref`                | `deref`                                         |
 
-- The printer of the runtime (`src/rt/ops.zig`) prints the two types as a
-  map and a set, also inside other collections.
+  `extend` and `reify` record the protocols of a type as bits in word 5 of
+  the type descriptor (`%flag-type!`), in the order of `%flagged` in
+  `src/core.clj`. The VM tests a bit without a lookup.
+
+- `src/vm.zig` has a list of builtins (`hooked`), each with the protocols
+  that can take it over. When the first argument of a call (for `=` any
+  argument, for `cons` the second) is an instance of a type with one of
+  these protocols, the VM calls the core function `%inst-NAME` with the same
+  arguments instead of the builtin. `apply` with a `Seqable` instance as its
+  last argument calls `%inst-apply`, which gives `apply` the `seq` of the
+  instance. The check is in the three places that call a builtin, and it
+  costs one table lookup for a builtin that is not in the list.
+
+- The printer of the runtime (`src/rt/ops.zig`) prints the two sorted types
+  (found by name) as a map and a set, also inside other collections. It does
+  not call user code, so other types print as `#<Name>`.
 - The pruner (`src/lang.zig`) finds core functions by the names in the
   forms. No form names `%inst-NAME`, so it keeps them all when a live form
   makes an instance (it names `%new-instance`).
@@ -44,8 +53,10 @@ collection:
 
 - An instance of a `deftype` without `Seqable` goes to the builtin as
   before.
-- `Seqable` gives a type the functions that read a sequence. It does not
-  give `count`, `get` or `nth`.
+- A protocol gives only the builtins of its row. A type that implements
+  `Seqable` has no `count`, and a type with `IPersistentMap` needs
+  `Seqable`, `Counted` and `ILookup` for `=` and for `keys`.
+- Inside another collection, `=` compares instances by identity.
 - Zig code that works on collections (`ops.equal`, the printer for nested
   values, `hash`) does not know the types. A sorted collection inside a hash
   map or set is equal only to itself, and it has no hash.
