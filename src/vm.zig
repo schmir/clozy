@@ -454,17 +454,7 @@ pub fn op_poll(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
 /// The protocols that builtins can hand over to an instance (ADR 0023). The
 /// number of a protocol is its place in %flagged in core.clj, and a type has
 /// the bit of each protocol that it implements (%flag-type!).
-const P = struct {
-    const seqable = 1 << 0;
-    const counted = 1 << 1;
-    const lookup = 1 << 2;
-    const associative = 1 << 3;
-    const map = 1 << 4;
-    const collection = 1 << 5;
-    const set = 1 << 6;
-    const indexed = 1 << 7;
-    const deref = 1 << 8;
-};
+const P = L.Protocol;
 
 const Hook = struct { name: []const u8, mask: u32 };
 

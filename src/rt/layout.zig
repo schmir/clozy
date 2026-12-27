@@ -76,6 +76,26 @@ pub const Kind = struct {
     pub const regex = 21;
 };
 
+/// The bits in word 5 of a type descriptor (ADR 0023). The first nine are the
+/// protocols that builtins hand over to an instance of the type. The number of
+/// a protocol is its place in %flagged of core.clj. `tree` is not a protocol:
+/// it says that the type is a sorted map or set of core.clj, with the comparator
+/// in field 1 and a tree in field 2 (a node is the vector [key value left right
+/// size], and the empty tree is nil). The printer, `=` and `hash` of the runtime
+/// read the tree. A type with `tree` also has `map` or `set`.
+pub const Protocol = struct {
+    pub const seqable = 1 << 0;
+    pub const counted = 1 << 1;
+    pub const lookup = 1 << 2;
+    pub const associative = 1 << 3;
+    pub const map = 1 << 4;
+    pub const collection = 1 << 5;
+    pub const set = 1 << 6;
+    pub const indexed = 1 << 7;
+    pub const deref = 1 << 8;
+    pub const tree = 1 << 20;
+};
+
 /// The collector reads all the words of these kinds as values.
 pub fn scans(kind: u8) bool {
     return switch (kind) {

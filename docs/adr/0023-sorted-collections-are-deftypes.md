@@ -44,8 +44,9 @@ collection:
   costs one table lookup for a builtin that is not in the list.
 
 - The printer of the runtime (`src/rt/ops.zig`) prints the two sorted types
-  (found by name) as a map and a set, also inside other collections. It does
-  not call user code, so other types print as `#<Name>`.
+  (they have the `tree` bit of the type) as a map and a set, also inside
+  other collections. It does not call user code, so other types print as
+  `#<Name>`.
 - The pruner (`src/lang.zig`) finds core functions by the names in the
   forms. No form names `%inst-NAME`, so it keeps them all when a live form
   makes an instance (it names `%new-instance`).
@@ -57,11 +58,15 @@ collection:
 - A protocol gives only the builtins of its row. A type that implements
   `Seqable` has no `count`, and a type with `IPersistentMap` needs
   `Seqable`, `Counted` and `ILookup` for `=` and for `keys`.
-- `ops.equal` and `ops.hash` know the two sorted types by name, like the
-  printer, and walk their tree (no comparator is needed). A node is the
-  vector `[key value left right size]`, and the empty tree is nil. A sorted
-  map or set is equal to a hash map or set with the same items and has the
-  same hash. So it works as a map key, a set member, and in `distinct`,
+- The `tree` bit is set by the marker protocol `%Tree` of `core.clj`, which
+  only the two sorted types implement. A user type with the same name does
+  not get it. The bits are defined in `src/rt/layout.zig`, and `src/vm.zig`
+  and `src/rt/ops.zig` use them from there.\1 know the two sorted types by
+  the `tree` bit of the type descriptor, like the printer, and walk their
+  tree (no comparator is needed). A node is the vector
+  `[key value left right size]`, and the empty tree is nil. A sorted map or
+  set is equal to a hash map or set with the same items and has the same
+  hash. So it works as a map key, a set member, and in `distinct`,
   `frequencies` and `contains?`.
 - Another type with `IPersistentMap` or `IPersistentSet` cannot be compared
   in Zig. `ops.equal` sets `ops.needs_deep` when it meets such an instance

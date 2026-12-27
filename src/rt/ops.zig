@@ -1,6 +1,7 @@
 //! Equality, hashing and printing of values.
 const std = @import("std");
 const v = @import("val.zig");
+const L = @import("layout.zig");
 const vec = @import("vec.zig");
 const hamt = @import("hamt.zig");
 const seq = @import("seq.zig");
@@ -31,16 +32,15 @@ pub fn hash(x: Value) u32 {
 
 const Sorted = enum { none, map, set };
 
-/// PersistentTreeMap and PersistentTreeSet of core.clj (ADR 0023). Field 1 is
-/// the comparator and field 2 is the root of a weight-balanced tree. A node is
-/// a vector [key value left right size], and the empty tree is nil. The code
-/// here walks the tree, so it needs no comparator.
+/// A sorted map or set of core.clj (ADR 0023): the type has the `tree` bit.
+/// Field 1 is the comparator and field 2 is the root of a weight-balanced tree.
+/// A node is a vector [key value left right size], and the empty tree is nil.
+/// The code here walks the tree, so it needs no comparator.
 fn sortedKind(x: Value) Sorted {
     if (!v.isObject(x) or v.kindOf(x) != v.Kind.instance) return .none;
-    const name = v.stringBytes(v.get(v.get(x, 0), 0));
-    if (std.mem.eql(u8, name, "PersistentTreeMap")) return .map;
-    if (std.mem.eql(u8, name, "PersistentTreeSet")) return .set;
-    return .none;
+    const flags = v.getNum(v.get(x, 0), 5);
+    if (flags & L.Protocol.tree == 0) return .none;
+    return if (flags & L.Protocol.map != 0) .map else .set;
 }
 
 inline fn nodeAt(node: Value, i: usize) Value {
@@ -183,7 +183,7 @@ fn isSequential(x: Value) bool {
 pub var needs_deep: bool = false;
 
 /// The bits of IPersistentMap and IPersistentSet in the protocols of a type.
-const map_or_set_protocols: usize = (1 << 4) | (1 << 6);
+const map_or_set_protocols: usize = L.Protocol.map | L.Protocol.set;
 
 fn isMapOrSetInstance(x: Value) bool {
     return v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & map_or_set_protocols != 0;
@@ -298,8 +298,9 @@ pub fn print(out: *Out, x: Value, readable: bool) void {
         v.Kind.instance => {
             const name = v.stringBytes(v.get(v.get(x, 0), 0));
             // The sorted collections of core.clj (ADR 0023): field 2 is the tree.
-            const is_map = std.mem.eql(u8, name, "PersistentTreeMap");
-            if (is_map or std.mem.eql(u8, name, "PersistentTreeSet")) {
+            const sorted = sortedKind(x);
+            if (sorted != .none) {
+                const is_map = sorted == .map;
                 out.put(if (is_map) "{" else "#{");
                 var it = TreeIter.init(v.get(x, 2));
                 var first = true;

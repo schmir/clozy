@@ -149,6 +149,16 @@ removed. A change takes logarithmic time.
   true true
   [0 0] 2 nil true false
 
+A user type with the name of a sorted type is not a sorted collection.
+
+  $ cat > named.clj <<'EOF'
+  > (deftype PersistentTreeSet [cmp root])
+  > (def x (->PersistentTreeSet 1 2))
+  > (prn x (= x x) (= x #{}) (= #{} x) (sorted? x))
+  > EOF
+  $ clozy named.clj
+  #<PersistentTreeSet> true false false false
+
 A deftype that is not a sorted collection keeps its old behavior.
 
   $ clozy -e '(deftype T [a]) (prn (empty (T. 1)) (= (T. 1) (T. 1)))'

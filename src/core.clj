@@ -1798,6 +1798,7 @@
 ; Tell the VM that the type implements the protocol, if builtins hand it over
 ; (ADR 0023).
 (defn %flag-protocol! [t p]
+  (when (identical? p %Tree) (%flag-type! t 20))
   (loop [i 0]
     (when (< i (count %flagged))
       (if (identical? p (nth %flagged i)) (%flag-type! t i) (recur (inc i))))))
@@ -1932,6 +1933,11 @@
 
 (defprotocol IDeref
   (-deref [x]))
+
+; A marker for the types of the sorted collections. It sets the `tree` bit of
+; the type: the runtime may read the comparator in field 1 and the tree in
+; field 2 to print, compare and hash an instance (src/rt/layout.zig).
+(defprotocol %Tree)
 
 ; The place of a protocol in this vector is its bit in the descriptor of a type.
 ; The list P in src/vm.zig has the same order.
@@ -2239,6 +2245,7 @@
 ; logarithmic in the size. The printer, = and hash of the runtime know the
 ; names and the fields of this type and of PersistentTreeSet.
 (deftype PersistentTreeMap [cmp root]
+  %Tree
   Seqable
     (-seq [_] (%t-items root nil %t-entry))
   Counted
@@ -2269,6 +2276,7 @@
 
 ; A set in the order of a comparator, in a balanced tree.
 (deftype PersistentTreeSet [cmp root]
+  %Tree
   Seqable
     (-seq [_] (%t-items root nil %t-key))
   Counted
@@ -2300,7 +2308,7 @@
 (defn sorted-set [& ks] (apply sorted-set-by compare ks))
 
 (defn sorted? [x]
-  (or (instance? PersistentTreeMap x) (instance? PersistentTreeSet x)))
+  (contains? (deref (get %Tree :impls)) (type x)))
 
 ; A bound of subseq: [:lo pred] or [:hi pred], where pred tells whether a key
 ; is inside the bound. The test is >, >=, < or <=. It is known by what it
