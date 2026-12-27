@@ -128,6 +128,13 @@ pub const header = 3;
 
 pub const Vm = struct {
     protos: []Proto,
+    /// The indexes of the protos that have code, sorted by the address of the
+    /// code, for `protoOf`. It is for the protos table that has the address
+    /// `proto_order_ptr` and the length `proto_order_len` (the address is 0
+    /// when the index is not valid).
+    proto_order: []u32 = &.{},
+    proto_order_ptr: usize = 0,
+    proto_order_len: usize = 0,
     fns: []const FnInfo = &.{},
     /// The values of the names that def and defn give. A root of the collector.
     globals: []Value = &.{},
@@ -1074,8 +1081,52 @@ fn runInvoke(raw: ?*anyopaque) callconv(.c) void {
     r.result = r.ip[0].h(r.ip, r.fp, r.vm);
 }
 
-/// The proto whose code has ip. Only for a throw, so a scan is fine.
+fn protoAddressLess(protos: []const Proto, a: u32, b: u32) bool {
+    return @intFromPtr(protos[a].code) < @intFromPtr(protos[b].code);
+}
+
+/// Make the index of `protoOf` again. It gives false when there is no memory.
+fn buildProtoOrder(vm: *Vm) bool {
+    const a = std.heap.page_allocator;
+    if (vm.proto_order.len != 0) a.free(vm.proto_order);
+    vm.proto_order = &.{};
+    vm.proto_order_ptr = 0;
+    var n: usize = 0;
+    for (vm.protos) |p| n += @intFromBool(p.len != 0);
+    const order = a.alloc(u32, n) catch return false;
+    var k: usize = 0;
+    for (vm.protos, 0..) |p, i| {
+        if (p.len == 0) continue;
+        order[k] = @intCast(i);
+        k += 1;
+    }
+    std.sort.pdq(u32, order, @as([]const Proto, vm.protos), protoAddressLess);
+    vm.proto_order = order;
+    vm.proto_order_ptr = @intFromPtr(vm.protos.ptr) | 1;
+    vm.proto_order_len = vm.protos.len;
+    return true;
+}
+
+/// The proto whose code has ip. A throw asks for one proto per frame, and
+/// core has many protos, so this searches an index and does not scan.
 fn protoOf(vm: *Vm, ip: [*]const Ins) ?*const Proto {
+    if (vm.proto_order_ptr != (@intFromPtr(vm.protos.ptr) | 1) or vm.proto_order_len != vm.protos.len) {
+        if (!buildProtoOrder(vm)) return protoOfScan(vm, ip);
+    }
+    const at = @intFromPtr(ip);
+    // The last proto with code that starts at or before ip.
+    var lo: usize = 0;
+    var hi: usize = vm.proto_order.len;
+    while (lo < hi) {
+        const mid = lo + (hi - lo) / 2;
+        if (@intFromPtr(vm.protos[vm.proto_order[mid]].code) <= at) lo = mid + 1 else hi = mid;
+    }
+    if (lo == 0) return null;
+    const p = &vm.protos[vm.proto_order[lo - 1]];
+    return if (at < @intFromPtr(p.code) + p.len * @sizeOf(Ins)) p else null;
+}
+
+fn protoOfScan(vm: *Vm, ip: [*]const Ins) ?*const Proto {
     for (vm.protos) |*p| {
         const a = @intFromPtr(p.code);
         if (@intFromPtr(ip) >= a and @intFromPtr(ip) < a + p.len * @sizeOf(Ins)) return p;

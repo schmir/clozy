@@ -155,6 +155,7 @@ pub const Machine = struct {
         const saved_globals = m.gen.global_count;
         const proto = m.gen.replUnit(forms, positions) catch {
             m.gen.protos.shrinkRetainingCapacity(saved_protos);
+            m.vm.proto_order_ptr = 0;
             m.gen.proto_names.shrinkRetainingCapacity(saved_proto_names);
             m.gen.fns.shrinkRetainingCapacity(saved_fns);
             if (m.gen.global_count > saved_globals) {
