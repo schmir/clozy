@@ -4,6 +4,10 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add the protocol `IPrint` with the method `-print`. The printer calls it
+  for an instance of a type that implements it, also inside collections, and
+  writes the string that it gives. The method gets true for `pr-str` and
+  `prn`, and false for `str`, `print` and `println`.
 - Add the protocols `IEquiv` (`-equiv`) and `IHash` (`-hash`). `=` and
   `hash` call them, so a type that implements them is equal by content and
   works as a map key, a set member, and in `distinct` and `frequencies`.

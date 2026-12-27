@@ -181,3 +181,44 @@ the method.
   :TypeMismatch "boom" true false
   2000 2000
   50
+
+A type with IPrint is printed by its method, also inside collections. The
+method gets true for pr-str and prn, and false for str, print and println. IPrint
+is used before the other protocols, and str uses toString first.
+
+  $ cat > print.clj <<'EOF'
+  > (deftype Pt [x y]
+  >   IPrint (-print [_ readable] (str "#Pt[" (if readable (pr-str x) (str x)) " " y "]")))
+  > (deftype Nm [s]
+  >   IPrint (-print [_ readable] (if readable (str "\"" s "\"") s)))
+  > (def p (->Pt "a" 2))
+  > (prn p [p {:k p}] #{p} (list p) (sorted-set 1))
+  > (println p [p])
+  > (print p) (newline)
+  > (prn (pr-str p) (str p) (pr-str [p p]) (str [p]))
+  > (prn (try (pr-str (reify IPrint (-print [_ r] 5))) (catch e (:error e))) (try (pr-str (reify IPrint (-print [_ r] (throw (ex-info "boom" {}))))) (catch e (ex-message e))))
+  > (prn (pr-str (reify IPrint (-print [_ r] (pr-str {:nested (->Nm "x")})))) (str (->Nm "plain")) (pr-str (->Nm "q")))
+  > (prn (format "%s %s" p (->Nm "z")) (string/join "," [p (->Nm "z")]))
+  > (deftype Both [m] IPrint (-print [_ r] "both") Seqable (-seq [_] (seq m)))
+  > (prn (->Both {:a 1}) (str (->Both 1)))
+  > (deftype Ts [] Object (toString [_] "tostring") IPrint (-print [_ r] "print"))
+  > (prn (->Ts) (str (->Ts)) (pr-str (->Ts)))
+  > (def n (atom 0))
+  > (deftype Bad [] IPrint (-print [_ r] (apply str (repeat (swap! n inc) "x"))))
+  > (prn (try (pr-str (->Bad)) (catch e (ex-message e))))
+  > (set-gc-threshold 50000)
+  > (dotimes [i 3000] (pr-str [(->Pt (str "k" i) i) (->Nm "z")]))
+  > (prn (pr-str [(->Pt "end" 1)]))
+  > EOF
+  $ clozy print.clj
+  #Pt["a" 2] [#Pt["a" 2] {:k #Pt["a" 2]}] #{#Pt["a" 2]} (#Pt["a" 2]) #{1}
+  #Pt[a 2] [#Pt[a 2]]
+  #Pt[a 2]
+  "#Pt[\"a\" 2]" "#Pt[a 2]" "[#Pt[\"a\" 2] #Pt[\"a\" 2]]" "[#Pt[a 2]]"
+  :TypeMismatch "boom"
+  "{:nested \"x\"}" "plain" "\"q\""
+  "#Pt[a 2] z" "#Pt[a 2],z"
+  both "both"
+  print "tostring" "print"
+  "Unsupported: the text of a value changed while it was printed"
+  "[#Pt[\"end\" 1]]"

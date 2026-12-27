@@ -32,6 +32,7 @@ collection:
   | `Comparable`            | `-compare`              | `compare` and what uses it                      |
   | `IEquiv`                | `-equiv`                | `=`, also in maps, sets and `distinct`          |
   | `IHash`                 | `-hash`                 | `hash`, also for map keys and set members       |
+  | `IPrint`                | `-print`                | the printer, also inside collections            |
 
 `extend` and `reify` record the protocols of a type as bits in word 5 of the
 type descriptor (`%flag-type!`), in the order of `%flagged` in

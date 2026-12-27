@@ -1384,6 +1384,7 @@ pub fn runMain(vm: *Vm, idx: usize, arg: Value) Outcome {
             strfns.compare_hook = &compareInstances;
             ops.equiv_hook = &equivInstances;
             ops.hash_hook = &hashInstanceValue;
+            ops.print_hook = &printInstance;
             const outer = heap.native_hi == 0;
             if (outer) heap.native_hi = @intFromPtr(&run) + @sizeOf(Run);
             const threw = clozy_native_call(runInvoke, &run, &result) != 0;
@@ -1450,6 +1451,12 @@ fn callCore(name: []const u8, args: []const Value) Value {
     }
 }
 
+fn printInstance(x: Value, readable: bool) Value {
+    const r = callCore("%inst-print", &.{ x, if (readable) true_ else false_ });
+    if (!isObject(r) or word(r, 0).* & 0xff != L.Kind.string) err.fatal("TypeMismatch");
+    return r;
+}
+
 fn equivInstances(a: Value, b: Value) bool {
     const r = callCore("%inst-equiv", &.{ a, b });
     return r != nil and r != false_;
@@ -1503,6 +1510,7 @@ pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     strfns.compare_hook = &compareInstances;
     ops.equiv_hook = &equivInstances;
     ops.hash_hook = &hashInstanceValue;
+    ops.print_hook = &printInstance;
     const base: [*]Value = blk: {
         if (running) |r| {
             const p = protoOf(r, r.cur_ip) orelse break :blk r.cur_fp + 256;

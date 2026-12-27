@@ -2023,6 +2023,12 @@
 (defprotocol IHash
   (-hash [x]))
 
+; The printer calls -print of an instance, also when it is inside a collection.
+; It gives a string, which the printer writes as it is. readable is true for
+; pr-str and prn, and false for str, print and println.
+(defprotocol IPrint
+  (-print [x readable]))
+
 ; A marker for a type whose instances have an order, like a list or a vector.
 ; It has no methods and no bit: only sequential? reads it.
 (defprotocol Sequential)
@@ -2042,13 +2048,14 @@
 ; The list P in src/vm.zig has the same order.
 (def %flagged
   [Seqable Counted ILookup Associative IPersistentMap IPersistentCollection IPersistentSet Indexed
-   IDeref Comparable IEquiv IHash])
+   IDeref Comparable IEquiv IHash IPrint])
 
 ; count uses -count when the type has Counted, and counts the items of -seq
 ; otherwise.
 (defn %inst-compare [a b] (-compare a b))
 (defn %inst-equiv [a b] (-equiv a b))
 (defn %inst-hash [x] (-hash x))
+(defn %inst-print [x readable] (-print x readable))
 (defn %inst-count [x]
   (if (%has-protocol? Counted x)
     (-count x)

@@ -96,6 +96,7 @@ pub const Protocol = struct {
     pub const comparable = 1 << 9;
     pub const equiv = 1 << 10;
     pub const hash = 1 << 11;
+    pub const print = 1 << 12;
     pub const tree = 1 << 20;
 };
 

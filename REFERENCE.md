@@ -271,6 +271,7 @@ these protocols. The builtins in the last column then work on the type.
 | `Comparable`            | `-compare`              | `compare`, and so `sort`, `sort-by`, sorted collections         |
 | `IEquiv`                | `-equiv`                | `=`, also in maps, sets and `distinct`                          |
 | `IHash`                 | `-hash`                 | `hash`, also for map keys and set members                       |
+| `IPrint`                | `-print`                | `pr-str str print println prn`, also inside collections         |
 
 `-seq` gives a seq, or `nil` when there is no item. `empty?` uses `-count`
 for a type that has `Counted`, and `-seq` for any other `Seqable` type.
@@ -294,7 +295,9 @@ content, so values that are equal must have the same hash. `-equiv` gives
 true or false (any other value counts by its truth), and `-hash` gives a
 number. `Reversible` has one method, `-rseq`. A type that implements it
 works with `rseq` and makes `reversible?` true. The sorted collections have
-it.
+it. `-print [x readable]` gives the text of an instance for the printer,
+also inside collections. `readable` is true for `pr-str` and `prn`, and
+false for `str`, `print` and `println`.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`
