@@ -171,6 +171,8 @@ the method.
   > (def big (mapv (fn [i] (->Pt i (* 2 i))) (range 2000)))
   > (prn (count (set (concat big (map (fn [i] (->Pt i (* 2 i))) (range 2000))))) (count (frequencies (concat big big))))
   > (prn (count (set (map (fn [i] (->Pt (mod i 50) 0)) (range 3000)))))
+  > (deftype NoHash [x] IEquiv (-equiv [_ o] true))
+  > (prn (= (->NoHash 1) 2) (try (hash (->NoHash 1)) (catch e (:error e))) (try (set [(->NoHash 1)]) (catch e (:error e))) (try (get {(->NoHash 1) 1} 1) (catch e (:error e))))
   > EOF
   $ clozy equiv.clj
   true false true false false false true true true
@@ -181,6 +183,7 @@ the method.
   :TypeMismatch "boom" true false
   2000 2000
   50
+  true :Unsupported :Unsupported :Unsupported
 
 A type with IPrint is printed by its method, also inside collections. The
 method gets true for pr-str and prn, and false for str, print and println. IPrint

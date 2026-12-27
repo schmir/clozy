@@ -292,19 +292,21 @@ that implements `IPersistentCollection`, `Seqable`, `Counted`,
 with no methods: a type that declares it makes `sequential?` true. `=` of
 two values calls `-equiv` of the first one that has `IEquiv`, and `hash`
 calls `-hash`. A map or a set takes such a type as a key or member by
-content, so values that are equal must have the same hash. `-equiv` gives
-true or false (any other value counts by its truth), and `-hash` gives a
-number. `IFn` has one method, `-invoke`, with 0 to 4 arguments besides the
-instance. A call of the instance as a function, also through `map` or
-`apply`, runs it. It takes priority over `ILookup`. A call with more than 4
-arguments is an `ArityMismatch`. `Reversible` has one method, `-rseq`. A
-type that implements it works with `rseq` and makes `reversible?` true. The
-sorted collections have it. `-print [x readable]` gives the text of an
-instance for the printer, also inside collections. `readable` is true for
-`pr-str` and `prn`, and false for `str`, `print` and `println`. For `str`,
-`print`, `println` and `format` an instance prints with `-print`, else with
-its `toString`, else as `#<Name>`, also inside collections. `pr-str` and
-`prn` use `-print`, else `#<Name>`.
+content, so values that are equal must have the same hash. `hash` of an
+instance of a type with `IEquiv` and without `IHash` throws, so such a type
+cannot be a key or a member. `-equiv` gives true or false (any other value
+counts by its truth), and `-hash` gives a number. `IFn` has one method,
+`-invoke`, with 0 to 4 arguments besides the instance. A call of the
+instance as a function, also through `map` or `apply`, runs it. It takes
+priority over `ILookup`. A call with more than 4 arguments is an
+`ArityMismatch`. `Reversible` has one method, `-rseq`. A type that
+implements it works with `rseq` and makes `reversible?` true. The sorted
+collections have it. `-print [x readable]` gives the text of an instance for
+the printer, also inside collections. `readable` is true for `pr-str` and
+`prn`, and false for `str`, `print` and `println`. For `str`, `print`,
+`println` and `format` an instance prints with `-print`, else with its
+`toString`, else as `#<Name>`, also inside collections. `pr-str` and `prn`
+use `-print`, else `#<Name>`.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`

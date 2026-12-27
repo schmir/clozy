@@ -39,6 +39,7 @@ fn smallMake(n: usize) Value {
 
 /// The index of the key in a small map, or null.
 fn smallFind(m: Value, key: Value) ?usize {
+    ops.requireHashable(key);
     const n = count(m);
     var i: usize = 0;
     while (i < n) : (i += 1) {
@@ -55,6 +56,7 @@ pub fn fromPairs(items: []const Value) ?Value {
     if (n > max_small) return null;
     var i: usize = 0;
     while (i < n) : (i += 1) {
+        ops.requireHashable(items[2 * i]);
         var j: usize = 0;
         while (j < i) : (j += 1) if (ops.equal(items[2 * j], items[2 * i])) return null;
     }

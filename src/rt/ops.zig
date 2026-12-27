@@ -84,6 +84,7 @@ const TreeIter = struct {
 /// The hash of a sorted map or set is the hash of the hash map or hash set
 /// with the same items. Any other instance has the hash of its address.
 fn hashInstance(x: Value) u32 {
+    requireHashable(x);
     if (hasProtocolBit(x, L.Protocol.hash)) return (hash_hook orelse @import("err.zig").fatal("Unsupported: an IHash type is used while no program runs"))(x);
     const kind = sortedKind(x);
     if (kind == .none) return if (isUserMapOrSet(x)) hash(plainOf(x)) else mix(x);
@@ -91,6 +92,13 @@ fn hashInstance(x: Value) u32 {
     var it = TreeIter.init(v.get(x, 2));
     while (it.next()) |n| addHash(&acc, nodeAt(n, 0), if (kind == .map) nodeAt(n, 1) else v.true_);
     return if (kind == .set) acc ^ 0x5e75e7 else acc;
+}
+
+/// Throw for an instance of a type with IEquiv and without IHash. Equal values
+/// would get different hashes, so a map or a set would lose them. The small
+/// maps do not hash, so they call this too, to fail at any size.
+pub fn requireHashable(x: Value) void {
+    if (hasProtocolBit(x, L.Protocol.equiv) and !hasProtocolBit(x, L.Protocol.hash)) @import("err.zig").fatal("Unsupported: a type with IEquiv needs IHash to be a key or a member");
 }
 
 /// a is a sorted map or set. b is equal to it when b is a map or set of the
