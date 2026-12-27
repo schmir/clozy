@@ -28,8 +28,10 @@ collection:
   | `IPersistentCollection` | `-conj -empty`          | `conj empty`                                    |
   | `IPersistentSet`        | `-disjoin`              | `set? disj =`                                   |
   | `Indexed`               | `-nth`                  | `nth`                                           |
-
-\1 | `Comparable` | `-compare` | `compare` and what uses it |
+  | `IDeref`                | `-deref`                | `deref`                                         |
+  | `Comparable`            | `-compare`              | `compare` and what uses it                      |
+  | `IEquiv`                | `-equiv`                | `=`, also in maps, sets and `distinct`          |
+  | `IHash`                 | `-hash`                 | `hash`, also for map keys and set members       |
 
 `extend` and `reify` record the protocols of a type as bits in word 5 of the
 type descriptor (`%flag-type!`), in the order of `%flagged` in
@@ -57,18 +59,18 @@ type descriptor (`%flag-type!`), in the order of `%flagged` in
 - An instance of a `deftype` without `Seqable` goes to the builtin as
   before.
 - A protocol gives only the builtins of its row. A type that implements
-  `Seqable` has no `count`, and a type with `IPersistentMap` needs
+  `Seqable` has no `get` or `nth`, and a type with `IPersistentMap` needs
   `Seqable`, `Counted` and `ILookup` for `=` and for `keys`.
 - The `tree` bit is set by the marker protocol `%Tree` of `core.clj`, which
   only the two sorted types implement. A user type with the same name does
   not get it. The bits are defined in `src/rt/layout.zig`, and `src/vm.zig`
-  and `src/rt/ops.zig` use them from there.\1 know the two sorted types by
-  the `tree` bit of the type descriptor, like the printer, and walk their
-  tree (no comparator is needed). A node is the vector
-  `[key value left right size]`, and the empty tree is nil. A sorted map or
-  set is equal to a hash map or set with the same items and has the same
-  hash. So it works as a map key, a set member, and in `distinct`,
-  `frequencies` and `contains?`.
+  and `src/rt/ops.zig` use them from there.
+- `ops.equal` and `ops.hash` know the two sorted types by the `tree` bit of
+  the type descriptor, like the printer, and walk their tree (no comparator
+  is needed). A node is the vector `[key value left right size]`, and the
+  empty tree is nil. A sorted map or set is equal to a hash map or set with
+  the same items and has the same hash. So it works as a map key, a set
+  member, and in `distinct`, `frequencies` and `contains?`.
 - Another type with `IPersistentMap` or `IPersistentSet` is read by calling
   program code from the runtime (this changes the rule of ADR 0003, see
   there). `ops.equal`, `ops.hash` and the printer call `ops.plain_hook`,

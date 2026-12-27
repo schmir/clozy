@@ -267,7 +267,10 @@ these protocols. The builtins in the last column then work on the type.
 | `IPersistentCollection` | `-conj -empty`          | `conj empty`                                                    |
 | `IPersistentSet`        | `-disjoin`              | `set? disj =`                                                   |
 | `Indexed`               | `-nth`                  | `nth`                                                           |
-| \1                      | `Comparable`            | `-compare`                                                      | `compare`, and so `sort`, `sort-by`, sorted collections |
+| `IDeref`                | `-deref`                | `deref`                                                         |
+| `Comparable`            | `-compare`              | `compare`, and so `sort`, `sort-by`, sorted collections         |
+| `IEquiv`                | `-equiv`                | `=`, also in maps, sets and `distinct`                          |
+| `IHash`                 | `-hash`                 | `hash`, also for map keys and set members                       |
 
 `-seq` gives a seq, or `nil` when there is no item. `empty?` uses `-count`
 for a type that has `Counted`, and `-seq` for any other `Seqable` type.
@@ -284,9 +287,14 @@ this the runtime calls `-seq` of the type.
 `coll? seqable? counted? associative? indexed? ifn?` are true for a type
 that implements `IPersistentCollection`, `Seqable`, `Counted`,
 `Associative`, `Indexed` or `ILookup`. `Sequential` is a marker protocol
-with no methods: a type that declares it makes `sequential?` true.
-`Reversible` has one method, `-rseq`. A type that implements it works with
-`rseq` and makes `reversible?` true. The sorted collections have it.
+with no methods: a type that declares it makes `sequential?` true. `=` of
+two values calls `-equiv` of the first one that has `IEquiv`, and `hash`
+calls `-hash`. A map or a set takes such a type as a key or member by
+content, so values that are equal must have the same hash. `-equiv` gives
+true or false (any other value counts by its truth), and `-hash` gives a
+number. `Reversible` has one method, `-rseq`. A type that implements it
+works with `rseq` and makes `reversible?` true. The sorted collections have
+it.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`

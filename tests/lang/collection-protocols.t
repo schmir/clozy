@@ -148,3 +148,36 @@ and vectors that hold it. The first argument of compare decides.
   "boom"
   #<Ver>
   :ok
+
+A type with IEquiv and IHash is equal and hashed by content, also as a map key, a
+set member and in distinct. The first argument of = decides, and the second one
+is tried when the first one has no IEquiv. A literal number or nil does not skip
+the method.
+
+  $ cat > equiv.clj <<'EOF'
+  > (deftype Pt [x y]
+  >   IEquiv (-equiv [_ o] (and (instance? Pt o) (= x (.-x o)) (= y (.-y o))))
+  >   IHash (-hash [_] (hash [x y])))
+  > (deftype Cm [n]
+  >   IEquiv (-equiv [_ o] (= n (if (instance? Cm o) (.-n o) o))))
+  > (deftype Plain [x])
+  > (def p (->Pt 1 2))
+  > (prn (= p (->Pt 1 2)) (= p (->Pt 1 3)) (= p p) (= p 5) (= p nil) (= 5 p) (= [p] [(->Pt 1 2)]) (= {:a p} {:a (->Pt 1 2)}) (not= p (->Pt 9 9)))
+  > (prn (= (hash p) (hash (->Pt 1 2))) (= (hash p) (hash [1 2])))
+  > (prn (count (set [p (->Pt 1 2) (->Pt 3 4)])) (get {p :v} (->Pt 1 2)) (contains? #{p} (->Pt 1 2)) (count (distinct [p (->Pt 1 2) (->Pt 3 4)])) (vals (frequencies [p (->Pt 1 2) (->Pt 3 4)])))
+  > (prn (count (into {} [[p 1] [(->Pt 1 2) 2]])) (:v (assoc {} p :v)) (get (assoc {} p 1 (->Pt 1 2) 2) p) (dissoc {p 1} (->Pt 1 2)) (count (disj #{p} (->Pt 1 2))))
+  > (prn (= (->Cm 5) 5) (= 5 (->Cm 5)) (= (->Cm 5) (->Cm 5)) (= (->Cm 5) 6) (= (->Plain 1) (->Plain 1)))
+  > (prn (try (hash (reify IHash (-hash [_] :x))) (catch e (:error e))) (try (= (reify IEquiv (-equiv [_ o] (throw (ex-info "boom" {})))) 1) (catch e (ex-message e))) (= (reify IEquiv (-equiv [_ o] 7)) 1) (= (reify IEquiv (-equiv [_ o] nil)) 1))
+  > (def big (mapv (fn [i] (->Pt i (* 2 i))) (range 2000)))
+  > (prn (count (set (concat big (map (fn [i] (->Pt i (* 2 i))) (range 2000))))) (count (frequencies (concat big big))))
+  > (prn (count (set (map (fn [i] (->Pt (mod i 50) 0)) (range 3000)))))
+  > EOF
+  $ clozy equiv.clj
+  true false true false false false true true true
+  true true
+  2 :v true 2 (2 1)
+  1 nil 2 {} 0
+  true true true false false
+  :TypeMismatch "boom" true false
+  2000 2000
+  50

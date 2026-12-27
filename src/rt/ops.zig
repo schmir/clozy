@@ -84,6 +84,7 @@ const TreeIter = struct {
 /// The hash of a sorted map or set is the hash of the hash map or hash set
 /// with the same items. Any other instance has the hash of its address.
 fn hashInstance(x: Value) u32 {
+    if (hasProtocolBit(x, L.Protocol.hash)) return (hash_hook orelse @import("err.zig").fatal("Unsupported: an IHash type is used while no program runs"))(x);
     const kind = sortedKind(x);
     if (kind == .none) return if (isUserMapOrSet(x)) hash(plainOf(x)) else mix(x);
     var acc: u32 = 7;
@@ -203,8 +204,21 @@ fn plainOf(x: Value) Value {
     return f(x);
 }
 
+/// Compare two values for `=` when the type of the first one has the protocol
+/// IEquiv. The VM sets it (ADR 0023).
+pub var equiv_hook: ?*const fn (Value, Value) bool = null;
+/// The hash of an instance of a type with the protocol IHash. The VM sets it.
+pub var hash_hook: ?*const fn (Value) u32 = null;
+
+/// True when x is an instance of a type that has the protocol bit.
+fn hasProtocolBit(x: Value, bit: usize) bool {
+    return v.isObject(x) and v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & bit != 0;
+}
+
 pub fn equal(a: Value, b: Value) bool {
     if (a == b) return !(v.isFloat(a) and std.math.isNan(v.floatOf(a)));
+    if (hasProtocolBit(a, L.Protocol.equiv)) return (equiv_hook orelse @import("err.zig").fatal("Unsupported: an IEquiv type is used while no program runs"))(a, b);
+    if (hasProtocolBit(b, L.Protocol.equiv)) return (equiv_hook orelse @import("err.zig").fatal("Unsupported: an IEquiv type is used while no program runs"))(b, a);
     if (v.isFixnum(a) or v.isFixnum(b) or !v.isObject(a) or !v.isObject(b)) return false;
     const ka = v.kindOf(a);
     const kb = v.kindOf(b);

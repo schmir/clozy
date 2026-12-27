@@ -94,6 +94,8 @@ pub const Protocol = struct {
     pub const indexed = 1 << 7;
     pub const deref = 1 << 8;
     pub const comparable = 1 << 9;
+    pub const equiv = 1 << 10;
+    pub const hash = 1 << 11;
     pub const tree = 1 << 20;
 };
 

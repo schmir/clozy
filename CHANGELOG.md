@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add the protocols `IEquiv` (`-equiv`) and `IHash` (`-hash`). `=` and
+  `hash` call them, so a type that implements them is equal by content and
+  works as a map key, a set member, and in `distinct` and `frequencies`.
 - Add the protocol `Comparable` with the method `-compare`. `compare` of a
   type that implements it calls the method, so `sort`, `sort-by` and the
   sorted collections take the type. The first argument of `compare` decides.

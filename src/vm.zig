@@ -415,17 +415,27 @@ pub const op_jlti = CompareJump(true, true).fast;
 /// Jump by x if not a < constant b.
 pub const op_jnlti = CompareJump(false, true).fast;
 
-/// Jump by x if a = constant b. Equal bits are equal values for a fixnum,
-/// and a value that is not a fixnum is never = to one.
+/// True when the value x is = to the fixnum k. Equal bits are equal values for a
+/// fixnum. A value that is not a fixnum is not = to one, except an instance of
+/// a type with IEquiv, which decides (ADR 0023).
+inline fn equalsFixnum(ip: [*]const Ins, fp: [*]Value, vm: *Vm, x: Value, k: Value) bool {
+    if (x == k) return true;
+    if (!isObject(x)) return false;
+    vm.cur_ip = ip;
+    vm.cur_fp = fp;
+    return ops.equal(x, k);
+}
+
+/// Jump by x if a = constant b.
 pub fn op_jeqi(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     const i = ip[0];
-    const off: isize = if (fp[i.a] == fix(@as(i16, @bitCast(i.b)))) i.x else 1;
+    const off: isize = if (equalsFixnum(ip, fp, vm, fp[i.a], fix(@as(i16, @bitCast(i.b))))) i.x else 1;
     return next(rel(ip, off), fp, vm);
 }
 
 pub fn op_jnei(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     const i = ip[0];
-    const off: isize = if (fp[i.a] != fix(@as(i16, @bitCast(i.b)))) i.x else 1;
+    const off: isize = if (!equalsFixnum(ip, fp, vm, fp[i.a], fix(@as(i16, @bitCast(i.b))))) i.x else 1;
     return next(rel(ip, off), fp, vm);
 }
 
@@ -1372,6 +1382,8 @@ pub fn runMain(vm: *Vm, idx: usize, arg: Value) Outcome {
             running = vm;
             ops.plain_hook = &plainOfInstance;
             strfns.compare_hook = &compareInstances;
+            ops.equiv_hook = &equivInstances;
+            ops.hash_hook = &hashInstanceValue;
             const outer = heap.native_hi == 0;
             if (outer) heap.native_hi = @intFromPtr(&run) + @sizeOf(Run);
             const threw = clozy_native_call(runInvoke, &run, &result) != 0;
@@ -1423,6 +1435,32 @@ fn errorValue(comptime name: []const u8) Value {
 /// %inst-plain. The collector can run in the call. It reads the native stack
 /// then, for the objects that the runtime code that called holds in Zig
 /// variables (`heap.native_scan`).
+/// Call the core function with this name, with the runtime waiting for it, as
+/// plainOfInstance does.
+fn callCore(name: []const u8, args: []const Value) Value {
+    const vm = running orelse err.fatal("Unsupported: a type with a protocol of the runtime is used while no program runs");
+    const f = globalByName(vm, name) orelse err.fatal("Damaged");
+    heap.native_scan += 1;
+    const r = callSync(vm, f, args);
+    heap.native_scan -= 1;
+    switch (r) {
+        .value => |y| return y,
+        .thrown => |t| err.throwValue(t),
+        .waits => err.fatal("Unsupported: a method of a type waits in a runtime function"),
+    }
+}
+
+fn equivInstances(a: Value, b: Value) bool {
+    const r = callCore("%inst-equiv", &.{ a, b });
+    return r != nil and r != false_;
+}
+
+fn hashInstanceValue(x: Value) u32 {
+    const r = callCore("%inst-hash", &.{x});
+    if (!val.isFixnum(r)) err.fatal("TypeMismatch");
+    return @truncate(@as(u64, @bitCast(val.unfix(r))));
+}
+
 fn compareInstances(a: Value, b: Value) i64 {
     const vm = running orelse err.fatal("Unsupported: a Comparable type is used while no program runs");
     const f = globalByName(vm, "%inst-compare") orelse err.fatal("Damaged");
@@ -1463,6 +1501,8 @@ fn plainOfInstance(x: Value) Value {
 pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     ops.plain_hook = &plainOfInstance;
     strfns.compare_hook = &compareInstances;
+    ops.equiv_hook = &equivInstances;
+    ops.hash_hook = &hashInstanceValue;
     const base: [*]Value = blk: {
         if (running) |r| {
             const p = protoOf(r, r.cur_ip) orelse break :blk r.cur_fp + 256;

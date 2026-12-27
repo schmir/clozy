@@ -2013,6 +2013,16 @@
 (defprotocol Comparable
   (-compare [x y]))
 
+; = of two values calls -equiv of the first one, or of the second one when only
+; that one has it. hash calls -hash. They give true or false, and a number. The
+; maps, sets and distinct use them, so the type works as a key by content. Values
+; that are equal must have the same hash.
+(defprotocol IEquiv
+  (-equiv [x y]))
+
+(defprotocol IHash
+  (-hash [x]))
+
 ; A marker for a type whose instances have an order, like a list or a vector.
 ; It has no methods and no bit: only sequential? reads it.
 (defprotocol Sequential)
@@ -2032,11 +2042,13 @@
 ; The list P in src/vm.zig has the same order.
 (def %flagged
   [Seqable Counted ILookup Associative IPersistentMap IPersistentCollection IPersistentSet Indexed
-   IDeref Comparable])
+   IDeref Comparable IEquiv IHash])
 
 ; count uses -count when the type has Counted, and counts the items of -seq
 ; otherwise.
 (defn %inst-compare [a b] (-compare a b))
+(defn %inst-equiv [a b] (-equiv a b))
+(defn %inst-hash [x] (-hash x))
 (defn %inst-count [x]
   (if (%has-protocol? Counted x)
     (-count x)
