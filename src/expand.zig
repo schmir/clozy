@@ -593,7 +593,10 @@ pub const Expander = struct {
 
     fn requireForm(e: *Expander, args: []const Form) Error!void {
         for (args) |arg| {
-            if (arg != .list or arg.list.len != 2 or !isCall(arg.list, "quote")) return error.BadNs;
+            if (arg != .list or arg.list.len != 2 or !isCall(arg.list, "quote")) {
+                e.diag("require takes quoted namespaces, such as (require '[a.b :as b]); a computed namespace is not possible", .{});
+                return error.BadNs;
+            }
             try e.requireSpec(arg.list[1], false);
         }
     }
@@ -604,30 +607,51 @@ pub const Expander = struct {
         switch (spec) {
             .symbol => |s| name = s,
             .vector => |v| {
-                if (v.len == 0 or v[0] != .symbol) return error.BadNs;
+                if (v.len == 0 or v[0] != .symbol) {
+                    e.diag("a namespace vector of require starts with the namespace name", .{});
+                    return error.BadNs;
+                }
                 name = v[0].symbol;
                 options = v[1..];
             },
-            else => return error.BadNs,
+            else => {
+                e.diag("a namespace of require is a symbol or a vector that starts with a symbol", .{});
+                return error.BadNs;
+            },
         }
         const target = try e.loadNamespace(name);
-        if (options.len % 2 != 0) return error.BadNs;
+        if (options.len % 2 != 0) {
+            e.diag("the options of require are keys and values: [ns :as alias] or [ns :refer [names]]", .{});
+            return error.BadNs;
+        }
         var i: usize = 0;
         while (i < options.len) : (i += 2) {
             const value = options[i + 1];
             if (isKeyword(options[i], "as")) {
-                if (value != .symbol) return error.BadNs;
+                if (value != .symbol) {
+                    e.diag(":as of require takes a symbol", .{});
+                    return error.BadNs;
+                }
                 try e.current.aliases.put(e.arena, value.symbol, target.name);
             } else if (isKeyword(options[i], "refer")) {
                 if (isKeyword(value, "all")) {
                     try e.referAll(target);
                 } else if (value == .vector) {
                     for (value.vector) |n| {
-                        if (n != .symbol) return error.BadNs;
+                        if (n != .symbol) {
+                            e.diag(":refer of require takes symbols", .{});
+                            return error.BadNs;
+                        }
                         try e.referName(target, n.symbol);
                     }
-                } else return error.BadNs;
-            } else return error.BadNs;
+                } else {
+                    e.diag(":refer of require takes :all or a vector of symbols", .{});
+                    return error.BadNs;
+                }
+            } else {
+                e.diag("unknown option of require; use :as or :refer", .{});
+                return error.BadNs;
+            }
         }
         if (refer_all) try e.referAll(target);
     }

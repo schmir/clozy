@@ -214,6 +214,7 @@
 (defn- run-test [t]
   (reset! current-test (:name t))
   (inc-report-counter :test)
+  (report {:type :begin-test-var :var (:fn t)})
   (try
     ((:fn t))
     (catch e
@@ -221,30 +222,67 @@
                   :message "Uncaught exception, not in assertion."
                   :expected nil
                   :actual e})))
+  (report {:type :end-test-var :var (:fn t)})
   (reset! contexts ())
   (reset! current-test nil))
 
-; Run the tests of the namespaces, which are symbols or strings. Print a
-; summary, and give the counts as a map.
-(defn run-namespaces [namespaces]
-  (reset! counters {:test 0 :pass 0 :fail 0 :error 0})
-  (doseq [ns (map str namespaces)]
-    (report {:type :begin-test-ns :ns ns})
-    (let [ts (filter (fn [t] (= ns (:ns t))) @tests)
-          once (join-fixtures (get-in @fixtures [ns :once]))
-          each (join-fixtures (get-in @fixtures [ns :each]))]
-      (try
-        (once (fn [] (doseq [t ts] (each (fn [] (run-test t))))))
-        (catch e
-          (do-report {:type :error
-                      :message "Uncaught exception in a fixture."
-                      :expected nil
-                      :actual e})))))
+; Run the tests ts of the namespace ns with its fixtures.
+(defn- run-ns-tests [ns ts]
+  (let [once (join-fixtures (get-in @fixtures [ns :once]))
+        each (join-fixtures (get-in @fixtures [ns :each]))]
+    (try
+      (once (fn [] (doseq [t ts] (each (fn [] (run-test t))))))
+      (catch e
+        (do-report {:type :error
+                    :message "Uncaught exception in a fixture."
+                    :expected nil
+                    :actual e})))))
+
+; Print the summary of the run that is going, and give the counts as a map.
+(defn- finish-run []
   (let [c @counters]
     (reset! counters nil)
     (let [summary (assoc c :type :summary)]
       (report summary)
       summary)))
+
+(defn- start-run []
+  (reset! counters {:test 0 :pass 0 :fail 0 :error 0}))
+
+; Run the tests of the namespaces, which are symbols or strings. Print a
+; summary, and give the counts as a map.
+(defn run-namespaces [namespaces]
+  (start-run)
+  (doseq [ns (map str namespaces)]
+    (report {:type :begin-test-ns :ns ns})
+    (run-ns-tests ns (filter (fn [t] (= ns (:ns t))) @tests)))
+  (finish-run))
+
+; The test that a function is. A test is the function that deftest defines
+; (there are no vars, so there is no #'name).
+(defn- find-test [f]
+  (or (first (filter (fn [t] (identical? (:fn t) f)) @tests))
+      (throw (ex-info "Not a test: give the function that deftest defines" {:value f}))))
+
+; Run one test without fixtures. The counts and the output are those of the
+; run that goes on, if there is one.
+(defn test-var [f]
+  (run-test (find-test f)))
+
+; Run the tests with the fixtures of their namespaces. Output only.
+(defn test-vars [fs]
+  (let [ts (map find-test fs)]
+    (doseq [ns (distinct (map :ns ts))]
+      (run-ns-tests ns (filter (fn [t] (= ns (:ns t))) ts)))))
+
+; Like run-tests for the given tests: fixtures, then a summary.
+(defn run-test-vars [fs]
+  (start-run)
+  (test-vars fs)
+  (finish-run))
+
+(defn run-test-var [f]
+  (run-test-vars [f]))
 
 ; Without arguments, run the tests of the namespace where run-tests is used.
 (defmacro run-tests [& namespaces]

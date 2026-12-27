@@ -115,3 +115,39 @@ report is a multimethod on :type, so a program can add methods.
   Testing rep
   custom fail (= 1 2)
   done 1
+
+test-var runs one test without fixtures. run-test-var runs one with fixtures
+and prints a summary. test-vars and run-test-vars take several. A test is the
+function that deftest defines.
+
+  $ cat > vars.clj <<'EOF'
+  > (ns vars (:require [clojure.test :as t :refer [deftest is use-fixtures]]))
+  > (use-fixtures :each (fn [f] (println "each") (f)))
+  > (deftest a (is (= 1 2)))
+  > (deftest b (is true))
+  > (t/test-var a)
+  > (prn (t/run-test-var b))
+  > (prn (t/run-test-vars [a b]))
+  > (prn (try (t/test-var inc) (catch e (ex-message e))))
+  > EOF
+  $ clozy run vars.clj
+  
+  FAIL in (a)
+  expected: (= 1 2)
+    actual: (not (= 1 2))
+  each
+  
+  Ran 1 tests containing 1 assertions.
+  0 failures, 0 errors.
+  {:test 1, :pass 1, :fail 0, :error 0, :type :summary}
+  each
+  
+  FAIL in (a)
+  expected: (= 1 2)
+    actual: (not (= 1 2))
+  each
+  
+  Ran 2 tests containing 2 assertions.
+  1 failures, 0 errors.
+  {:test 2, :pass 1, :fail 1, :error 0, :type :summary}
+  "Not a test: give the function that deftest defines"

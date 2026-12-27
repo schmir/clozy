@@ -120,3 +120,13 @@ inside the compressed payload are overwritten before the first run.
   $ ./damaged-full
   clozy: the program is damaged.
   [1]
+
+require takes quoted namespaces. The message says so.
+
+  $ clozy -e "(def s 'clojure.string) (require s)"
+  clojure.string
+  compile error: repl:1:25: BadNs: require takes quoted namespaces, such as (require '[a.b :as b]); a computed namespace is not possible
+  [1]
+  $ clozy -e "(require '[clojure.string :bad 1])"
+  compile error: repl:1:1: BadNs: unknown option of require; use :as or :refer
+  [1]

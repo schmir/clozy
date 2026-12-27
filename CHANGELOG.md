@@ -4,6 +4,12 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- clojure.test: add `test-var`, `test-vars`, `run-test-var` and
+  `run-test-vars`. They take the function that `deftest` defines. `report`
+  also gets `:begin-test-var` and `:end-test-var`.
+- The error of `require` with a namespace that is not quoted, or with a
+  wrong option, says what is wrong. Before, it was only `BadNs`.
+- `shuffle` takes any `Seqable` type.
 - Add the protocols `Seqable`, `Counted`, `ILookup`, `Associative`,
   `IPersistentMap`, `IPersistentCollection`, `IPersistentSet`, `Indexed` and
   `IDeref`. A `deftype` or `reify` that implements one works with the

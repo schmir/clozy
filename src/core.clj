@@ -1241,14 +1241,18 @@
   ([prob] (filter (fn [_] (< (rand) prob))))
   ([prob coll] (filter (fn [_] (< (rand) prob)) coll)))
 (defn shuffle [coll]
-  (when-not (or (vector? coll) (set? coll) (seq? coll)) (%type-mismatch))
-  (loop [i (- (count coll) 1)
-         v (vec coll)]
+  (when-not (or (vector? coll)
+                (set? coll)
+                (seq? coll)
+                (contains? (deref (get Seqable :impls)) (type coll)))
+    (%type-mismatch))
+  (loop [v (vec coll)
+         i (- (count v) 1)]
     (if (< 0 i)
       (let [j (rand-int (+ i 1))
             a (nth v i)
             b (nth v j)]
-        (recur (- i 1) (assoc (assoc v i b) j a)))
+        (recur (assoc (assoc v i b) j a) (- i 1)))
       v)))
 
 ; Bits. The numbers have 63 bits.

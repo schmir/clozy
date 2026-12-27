@@ -540,20 +540,20 @@ Prefer the libraries below to the `os/` functions.
 
 ### Bundled libraries
 
-| Namespace           | What it has                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `babashka.fs`       | The functions of [babashka/fs](https://github.com/babashka/fs).                                                          |
-| `babashka.cli`      | The functions of [babashka/cli](https://github.com/babashka/cli).                                                        |
-| `clozy.io`          | `Closeable`, `Reader`, `Writer`, `StringReader`, `StringWriter`, `string-reader`, `string-writer`, `reader?`, `writer?`. |
-| `clozy.process`     | `capture`, `run`, `kill`.                                                                                                |
-| `clozy.signal`      | `on-signal`, `reset-signal`, `ignore-signal`.                                                                            |
-| `clojure.set`       | `union intersection difference subset? superset? select map-invert`                                                      |
-| `clojure.math`      | `PI E sqrt floor ceil round nan? infinite?`                                                                              |
-| `clojure.edn`       | `read-string`, `read-all`                                                                                                |
-| `clojure.data.json` | `read-str`, `write-str`                                                                                                  |
-| `clojure.test`      | `deftest deftest- with-test is are testing use-fixtures run-tests run-all-tests`, see below                              |
-| `clojure.core`      | The core functions: `clojure.core/inc` is `inc`.                                                                         |
-| `clojure.string`    | The `string` namespace.                                                                                                  |
+| Namespace           | What it has                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `babashka.fs`       | The functions of [babashka/fs](https://github.com/babashka/fs).                                                                           |
+| `babashka.cli`      | The functions of [babashka/cli](https://github.com/babashka/cli).                                                                         |
+| `clozy.io`          | `Closeable`, `Reader`, `Writer`, `StringReader`, `StringWriter`, `string-reader`, `string-writer`, `reader?`, `writer?`.                  |
+| `clozy.process`     | `capture`, `run`, `kill`.                                                                                                                 |
+| `clozy.signal`      | `on-signal`, `reset-signal`, `ignore-signal`.                                                                                             |
+| `clojure.set`       | `union intersection difference subset? superset? select map-invert`                                                                       |
+| `clojure.math`      | `PI E sqrt floor ceil round nan? infinite?`                                                                                               |
+| `clojure.edn`       | `read-string`, `read-all`                                                                                                                 |
+| `clojure.data.json` | `read-str`, `write-str`                                                                                                                   |
+| `clojure.test`      | `deftest deftest- with-test is are testing use-fixtures run-tests run-all-tests test-var test-vars run-test-var run-test-vars`, see below |
+| `clojure.core`      | The core functions: `clojure.core/inc` is `inc`.                                                                                          |
+| `clojure.string`    | The `string` namespace.                                                                                                                   |
 
 The shaker removes from a program the code that it does not use, so a
 library costs nothing when you do not call it.
@@ -826,6 +826,10 @@ reader. `(edn/read-string {:eof v} s)` gives `v` for empty text.
   `(run-tests 'a.b 'c.d)` the tests of those namespaces, and
   `(run-all-tests)` all tests. They print a summary and give a map with
   `:test`, `:pass`, `:fail` and `:error`. `successful?` checks it.
+- `(test-var f)` runs one test, `(test-vars [f...])` runs tests with the
+  fixtures of their namespaces, and `run-test-var` and `run-test-vars` also
+  print a summary and give the counts. The argument is the function that
+  `deftest` defines, because there are no vars (`#'name` is not available).
 - `(is form)` and `(is form message)` report a failure or an error and give
   the value of the form. For a call of a function, such as `(= a b)`, a
   failure shows the evaluated arguments: `actual: (not (= 1 2))`.
