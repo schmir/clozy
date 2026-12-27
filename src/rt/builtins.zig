@@ -838,8 +838,10 @@ fn bTypeInlineImpls(fp: u32) callconv(.c) Value {
     return if (v.isKind(x, v.Kind.type_desc)) v.get(x, 3) else nil;
 }
 
+/// True for an instance of a type with toString and without IPrint. The printer
+/// of the runtime writes the other instances (ADR 0023).
 fn hasToString(x: Value) bool {
-    return v.isKind(x, v.Kind.instance) and v.get(v.get(x, 0), 4) != nil;
+    return v.isKind(x, v.Kind.instance) and v.get(v.get(x, 0), 4) != nil and v.getNum(v.get(x, 0), 5) & L.Protocol.print == 0;
 }
 
 fn bStrTry(fp: u32) callconv(.c) Value {
@@ -877,7 +879,8 @@ fn bFormatTry(fp: u32) callconv(.c) Value {
 fn bToStringFn(fp: u32) callconv(.c) Value {
     need(1);
     const x = arg(fp, 0);
-    return if (v.isKind(x, v.Kind.instance)) v.get(v.get(x, 0), 4) else nil;
+    if (!v.isKind(x, v.Kind.instance) or v.getNum(v.get(x, 0), 5) & L.Protocol.print != 0) return nil;
+    return v.get(v.get(x, 0), 4);
 }
 
 fn bSetToString(fp: u32) callconv(.c) Value {

@@ -4,6 +4,11 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- The printer has one rule for an instance. `str`, `print`, `println` and
+  `format` use `-print`, else `toString`, else `#<Name>`, also inside
+  collections. `pr-str` and `prn` use `-print`, else `#<Name>`. Before, a
+  type with `toString` used it only at the top level, and a type with both
+  used `toString` for `str` but `-print` inside a collection.
 - Add the protocol `IPrint` with the method `-print`. The printer calls it
   for an instance of a type that implements it, also inside collections, and
   writes the string that it gives. The method gets true for `pr-str` and

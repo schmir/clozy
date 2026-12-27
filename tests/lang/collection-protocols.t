@@ -142,7 +142,7 @@ and vectors that hold it. The first argument of compare decides.
   > EOF
   $ clozy cmp.clj
   -1 1 0 "1.2" ("1.2" "1.10" "2.0") ("2.0" "1.10" "1.2")
-  ("1.2" "1.10" "2.0") ("1.2" "1.10" "2.0") -1 ("[#<Ver> 2]" "[#<Ver> 1]")
+  ("1.2" "1.10" "2.0") ("1.2" "1.10" "2.0") -1 ("[1.2 2]" "[2.0 1]")
   ("1.2" "1.10" "2.0") ("1.2" "1.10" "2.0") "2.0"
   "TypeMismatch" :TypeMismatch 1 1 :TypeMismatch
   "boom"
@@ -184,7 +184,7 @@ the method.
 
 A type with IPrint is printed by its method, also inside collections. The
 method gets true for pr-str and prn, and false for str, print and println. IPrint
-is used before the other protocols, and str uses toString first.
+is used before the other protocols and before toString.
 
   $ cat > print.clj <<'EOF'
   > (deftype Pt [x y]
@@ -219,6 +219,34 @@ is used before the other protocols, and str uses toString first.
   "{:nested \"x\"}" "plain" "\"q\""
   "#Pt[a 2] z" "#Pt[a 2],z"
   both "both"
-  print "tostring" "print"
+  print "print" "print"
   "Unsupported: the text of a value changed while it was printed"
   "[#Pt[\"end\" 1]]"
+
+The printer has one rule, also inside collections. For str, print, println and
+format, an instance prints with IPrint, else with toString, else as #<Name>.
+For pr-str and prn it prints with IPrint, else as #<Name>. T has toString, U
+has IPrint, V has both and W has none.
+
+  $ cat > matrix.clj <<'EOF'
+  > (deftype T [] Object (toString [_] "T-str"))
+  > (deftype U [] IPrint (-print [_ r] (if r "U-pr" "U-str")))
+  > (deftype V [] Object (toString [_] "V-tostring") IPrint (-print [_ r] (if r "V-pr" "V-str")))
+  > (deftype W [])
+  > (doseq [[n x] [["T" (->T)] ["U" (->U)] ["V" (->V)] ["W" (->W)]]]
+  >   (println n
+  >            "| str" (str x) "| str[]" (str [x]) "| pr-str" (pr-str x) "| pr-str[]" (pr-str [x])
+  >            "| println-str" (print-str x) "| fmt" (format "%s" x) "| join" (string/join "," [x]) "| str2" (str "a" x))
+  >   (print n "| print: ") (print x) (print " | println[]: ") (println [x]))
+  > (prn (->T) (->V))
+  > EOF
+  $ clozy matrix.clj
+  T | str T-str | str[] [T-str] | pr-str #<T> | pr-str[] [#<T>] | println-str T-str | fmt T-str | join T-str | str2 aT-str
+  T | print: T-str | println[]: [T-str]
+  U | str U-str | str[] [U-str] | pr-str U-pr | pr-str[] [U-pr] | println-str U-str | fmt U-str | join U-str | str2 aU-str
+  U | print: U-str | println[]: [U-str]
+  V | str V-str | str[] [V-str] | pr-str V-pr | pr-str[] [V-pr] | println-str V-str | fmt V-str | join V-str | str2 aV-str
+  V | print: V-str | println[]: [V-str]
+  W | str #<W> | str[] [#<W>] | pr-str #<W> | pr-str[] [#<W>] | println-str #<W> | fmt #<W> | join #<W> | str2 a#<W>
+  W | print: #<W> | println[]: [#<W>]
+  #<T> V-pr

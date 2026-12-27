@@ -1385,6 +1385,7 @@ pub fn runMain(vm: *Vm, idx: usize, arg: Value) Outcome {
             ops.equiv_hook = &equivInstances;
             ops.hash_hook = &hashInstanceValue;
             ops.print_hook = &printInstance;
+            ops.to_string_hook = &toStringInstance;
             const outer = heap.native_hi == 0;
             if (outer) heap.native_hi = @intFromPtr(&run) + @sizeOf(Run);
             const threw = clozy_native_call(runInvoke, &run, &result) != 0;
@@ -1457,6 +1458,12 @@ fn printInstance(x: Value, readable: bool) Value {
     return r;
 }
 
+fn toStringInstance(x: Value) Value {
+    const r = callCore("%inst-tostring", &.{x});
+    if (!isObject(r) or word(r, 0).* & 0xff != L.Kind.string) err.fatal("TypeMismatch");
+    return r;
+}
+
 fn equivInstances(a: Value, b: Value) bool {
     const r = callCore("%inst-equiv", &.{ a, b });
     return r != nil and r != false_;
@@ -1511,6 +1518,7 @@ pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     ops.equiv_hook = &equivInstances;
     ops.hash_hook = &hashInstanceValue;
     ops.print_hook = &printInstance;
+    ops.to_string_hook = &toStringInstance;
     const base: [*]Value = blk: {
         if (running) |r| {
             const p = protoOf(r, r.cur_ip) orelse break :blk r.cur_fp + 256;

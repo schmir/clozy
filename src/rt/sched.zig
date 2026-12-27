@@ -482,7 +482,7 @@ pub fn writeTry(fp: usize, mode: u32) Value {
         if (n > args.len) err.fatal("ArityMismatch");
         for (0..n) |i| {
             const a = v.word(fp + 8 + 8 * i).*;
-            if (mode & 8 != 0 and v.isKind(a, v.Kind.instance) and v.get(v.get(a, 0), 4) != nil) return v.false_;
+            if (mode & 8 != 0 and v.isKind(a, v.Kind.instance) and v.get(v.get(a, 0), 4) != nil and v.getNum(v.get(a, 0), 5) & L.Protocol.print == 0) return v.false_;
             args[i] = a;
         }
         var text = ops.renderToString(args[0..n], mode & 4 != 0, " ", false);

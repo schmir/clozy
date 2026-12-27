@@ -214,6 +214,10 @@ pub var hash_hook: ?*const fn (Value) u32 = null;
 /// The VM sets it. It gives a string.
 pub var print_hook: ?*const fn (Value, bool) Value = null;
 
+/// The text of an instance of a type that has a toString method and no IPrint,
+/// for the printer without `readable`. The VM sets it. It gives a string.
+pub var to_string_hook: ?*const fn (Value) Value = null;
+
 /// True when x is an instance of a type that has the protocol bit.
 fn hasProtocolBit(x: Value, bit: usize) bool {
     return v.isObject(x) and v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & bit != 0;
@@ -333,6 +337,12 @@ pub fn print(out: *Out, x: Value, readable: bool) void {
             if (hasProtocolBit(x, L.Protocol.print)) {
                 const f = print_hook orelse @import("err.zig").fatal("Unsupported: an IPrint type is used while no program runs");
                 out.put(v.stringBytes(f(x, readable)));
+                return;
+            }
+            // The method toString of a type is for str, print and println.
+            if (!readable and v.get(v.get(x, 0), 4) != v.nil) {
+                const f = to_string_hook orelse @import("err.zig").fatal("Unsupported: a type with toString is used while no program runs");
+                out.put(v.stringBytes(f(x)));
                 return;
             }
             // The sorted collections of core.clj (ADR 0023): field 2 is the tree.

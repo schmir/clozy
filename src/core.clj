@@ -2056,6 +2056,7 @@
 (defn %inst-equiv [a b] (-equiv a b))
 (defn %inst-hash [x] (-hash x))
 (defn %inst-print [x readable] (-print x readable))
+(defn %inst-tostring [x] (str x))
 (defn %inst-count [x]
   (if (%has-protocol? Counted x)
     (-count x)
