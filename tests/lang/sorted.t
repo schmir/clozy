@@ -105,6 +105,50 @@ with distinct and frequencies.
   true true
   false false false
 
+subseq and rsubseq give the items that are inside bounds, in order or in
+the opposite order, or nil.
+
+  $ cat > range.clj <<'EOF'
+  > (def s (sorted-set 5 1 9 3 7))
+  > (prn (subseq s > 3) (subseq s >= 3) (subseq s < 5) (subseq s <= 5))
+  > (prn (subseq s >= 3 < 9) (subseq s > 3 <= 7) (subseq s > 9) (subseq s > 100))
+  > (prn (rsubseq s > 3) (rsubseq s >= 3 < 9) (rsubseq s > 100))
+  > (def m (sorted-map 1 :a 2 :b 3 :c 4 :d))
+  > (prn (subseq m > 1 < 4) (rsubseq m <= 3) (subseq m >= 10))
+  > (prn (subseq (sorted-set-by > 1 2 3 4 5) > 3) (subseq (sorted-map "a" 1 "c" 3 "b" 2) >= "b"))
+  > (prn (ex-message (try (subseq s = 3) (catch e e))) (ex-message (try (subseq s > 1 >= 2) (catch e e))))
+  > (prn (:error (try (subseq {} > 1) (catch e e))))
+  > EOF
+  $ clozy range.clj
+  (5 7 9) (3 5 7 9) (1 3) (1 3 5)
+  (3 5 7) (5 7) nil nil
+  (9 7 5) (7 5 3) nil
+  ([2 :b] [3 :c]) ([3 :c] [2 :b] [1 :a]) nil
+  (2 1) (["b" 2] ["c" 3])
+  "The test of subseq is <, <=, > or >=" "subseq takes a lower and an upper bound"
+  :TypeMismatch
+
+The tree stays balanced, also when keys come in order and when many are
+removed. A change takes logarithmic time.
+
+  $ cat > big.clj <<'EOF'
+  > (def n 20000)
+  > (def big (reduce (fn [acc i] (assoc acc i i)) (sorted-map) (range n)))
+  > (def half (reduce dissoc big (range 0 n 2)))
+  > (defn depth [t] (if t (+ 1 (max (depth (nth t 2)) (depth (nth t 3)))) 0))
+  > (prn (count big) (first big) (first (rseq big)) (get big 777) (count (subseq big >= 100 < 200)))
+  > (prn (count half) (first half) (contains? half 4) (contains? half 5) (count (subseq half > 10 < 30)))
+  > (prn (< (depth (.-root big)) 25) (< (depth (.-root half)) 25))
+  > (prn (= big (into {} big)) (= (hash big) (hash (into {} big))))
+  > (prn (first big) (first (sorted-set 5 2 9)) (first (sorted-set)) (empty? (sorted-map)) (empty? big))
+  > EOF
+  $ clozy big.clj
+  20000 [0 0] [19999 19999] 777 100
+  10000 [1 1] false true 10
+  true true
+  true true
+  [0 0] 2 nil true false
+
 A deftype that is not a sorted collection keeps its old behavior.
 
   $ clozy -e '(deftype T [a]) (prn (empty (T. 1)) (= (T. 1) (T. 1)))'

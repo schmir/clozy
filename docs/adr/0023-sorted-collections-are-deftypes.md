@@ -4,9 +4,10 @@ Status: accepted
 
 `sorted-map` and `sorted-set` (and the `-by` forms, which take a comparator)
 are `deftype`s in `src/core.clj`: `PersistentTreeMap` and
-`PersistentTreeSet`. They keep their keys, and the values of a map, in
-sorted vectors and find a key with a binary search. A change copies the
-vectors, so it takes time linear in the size. A comparator is a user
+`PersistentTreeSet`. They keep their keys, and the values of a map, in a
+weight-balanced tree (as in Data.Map of Haskell, written in clozy), so a
+lookup and a change take logarithmic time. `subseq` and `rsubseq` walk only
+the part of the tree that is inside the bounds. A comparator is a user
 function, and a runtime builtin must not call one (ADR 0003), so the
 collections cannot be a native kind.
 
@@ -20,7 +21,7 @@ collection:
   | Protocol                | Methods                 | Builtins                                        |
   | ----------------------- | ----------------------- | ----------------------------------------------- |
   | `Seqable`               | `-seq`                  | `seq first rest next empty? vec set cons apply` |
-  | `Counted`               | `-count`                | `count`                                         |
+  | `Counted`               | `-count`                | `count empty?`                                  |
   | `ILookup`               | `-lookup -contains-key` | `get contains?`, calling the instance           |
   | `Associative`           | `-assoc`                | `assoc`                                         |
   | `IPersistentMap`        | `-dissoc`               | `map? dissoc keys vals =`                       |
@@ -57,10 +58,11 @@ collection:
   `Seqable` has no `count`, and a type with `IPersistentMap` needs
   `Seqable`, `Counted` and `ILookup` for `=` and for `keys`.
 - `ops.equal` and `ops.hash` know the two sorted types by name, like the
-  printer, and read their key and value vectors (no comparator is needed). A
-  sorted map or set is equal to a hash map or set with the same items and
-  has the same hash. So it works as a map key, a set member, and in
-  `distinct`, `frequencies` and `contains?`.
+  printer, and walk their tree (no comparator is needed). A node is the
+  vector `[key value left right size]`, and the empty tree is nil. A sorted
+  map or set is equal to a hash map or set with the same items and has the
+  same hash. So it works as a map key, a set member, and in `distinct`,
+  `frequencies` and `contains?`.
 - Another type with `IPersistentMap` or `IPersistentSet` cannot be compared
   in Zig. `ops.equal` sets `ops.needs_deep` when it meets such an instance
   and gives false. After the call of `=`, the VM sees the flag and calls

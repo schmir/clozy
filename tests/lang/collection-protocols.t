@@ -22,6 +22,7 @@ or IDeref works with the builtins that belong to it.
   >   (-lookup [_ k nf] (if (and (int? k) (< -1 k n)) (* k k) nf))
   >   (-contains-key [_ k] (and (int? k) (< -1 k n))))
   > (def q (->Squares 5))
+  > (prn (empty? q) (empty? (->Squares 0)))
   > (prn (nth q 4) (nth q 9 :none) (get q 3) (get q 9 :no) (contains? q 2) (contains? q 9) (q 4) (count q))
   > (deftype Reg [m]
   >   IPersistentCollection
@@ -44,6 +45,7 @@ or IDeref works with the builtins that belong to it.
   > EOF
   $ clozy test.clj | grep -v '^#<'
   42 42 7
+  false true
   16 :none 9 :no true false 16 5
   (1 2 3) (2) nil true false true true
   99 :boxed

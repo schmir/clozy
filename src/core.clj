@@ -1097,7 +1097,7 @@
     (vector? v)
       (if (seq v) (reverse v) nil)
     (sorted? v)
-      (let [s (seq v)] (if s (reverse s) nil))
+      (%sorted-rseq v)
     :else
       (%type-mismatch)))
 
@@ -1941,10 +1941,17 @@
 
 (defn %inst-count [x] (-count x))
 (defn %inst-seq [x] (seq (-seq x)))
-(defn %inst-first [x] (first (%inst-seq x)))
+; A sorted collection gives its first item without making the list of all
+; items.
+(defn %inst-first [x]
+  (if (sorted? x) (%sorted-first x) (first (%inst-seq x))))
 (defn %inst-rest [x] (rest (%inst-seq x)))
 (defn %inst-next [x] (next (%inst-seq x)))
-(defn %inst-empty? [x] (nil? (%inst-seq x)))
+; empty? asks -count when the type has it, so that it does not make the seq.
+(defn %inst-empty? [x]
+  (if (contains? (deref (get Counted :impls)) (type x))
+    (zero? (-count x))
+    (nil? (%inst-seq x))))
 (defn %inst-empty [x] (-empty x))
 (defn %inst-vec [x] (vec (%inst-seq x)))
 (defn %inst-set [x] (set (%inst-seq x)))
@@ -2072,54 +2079,181 @@
         :else
           0))))
 
-; The index of the first key that is not before k, and whether it equals k.
-(defn %sorted-find [cmp ks k]
-  (loop [lo 0
-         hi (count ks)]
-    (if (< lo hi)
-      (let [mid (quot (+ lo hi) 2)
-            c (cmp (nth ks mid) k)]
+; The tree of a sorted map or set is a weight-balanced tree, as in Data.Map of
+; Haskell. A node is the vector [key value left right size]. A set keeps nil as
+; the value. The empty tree is nil. The printer, = and hash of the runtime
+; (src/rt/ops.zig) read this layout.
+(defn %t-size [t] (if t (nth t 4) 0))
+
+(defn %t-node [k v l r]
+  [k v l r (+ 1 (%t-size l) (%t-size r))])
+
+(defn %t-single-l [k v l r]
+  (%t-node (nth r 0) (nth r 1) (%t-node k v l (nth r 2)) (nth r 3)))
+
+(defn %t-double-l [k v l r]
+  (let [rl (nth r 2)]
+    (%t-node (nth rl 0)
+             (nth rl 1)
+             (%t-node k v l (nth rl 2))
+             (%t-node (nth r 0) (nth r 1) (nth rl 3) (nth r 3)))))
+
+(defn %t-single-r [k v l r]
+  (%t-node (nth l 0) (nth l 1) (nth l 2) (%t-node k v (nth l 3) r)))
+
+(defn %t-double-r [k v l r]
+  (let [lr (nth l 3)]
+    (%t-node (nth lr 0)
+             (nth lr 1)
+             (%t-node (nth l 0) (nth l 1) (nth l 2) (nth lr 2))
+             (%t-node k v (nth lr 3) r))))
+
+; A node with these children, rotated when one child is more than three times
+; as big as the other.
+(defn %t-balance [k v l r]
+  (let [sl (%t-size l)
+        sr (%t-size r)]
+    (cond
+      (< (+ sl sr) 2)
+        (%t-node k v l r)
+      (> sr (* 3 sl))
+        (if (< (%t-size (nth r 2)) (* 2 (%t-size (nth r 3))))
+          (%t-single-l k v l r)
+          (%t-double-l k v l r))
+      (> sl (* 3 sr))
+        (if (< (%t-size (nth l 3)) (* 2 (%t-size (nth l 2))))
+          (%t-single-r k v l r)
+          (%t-double-r k v l r))
+      :else
+        (%t-node k v l r))))
+
+; The tree with the key k and the value v. An old key stays, and its value is
+; replaced.
+(defn %t-insert [cmp t k v]
+  (if (nil? t)
+    (%t-node k v nil nil)
+    (let [c (cmp k (nth t 0))]
+      (cond
+        (neg? c)
+          (%t-balance (nth t 0) (nth t 1) (%t-insert cmp (nth t 2) k v) (nth t 3))
+        (pos? c)
+          (%t-balance (nth t 0) (nth t 1) (nth t 2) (%t-insert cmp (nth t 3) k v))
+        :else
+          (%t-node (nth t 0) v (nth t 2) (nth t 3))))))
+
+(defn %t-min [t] (if (nth t 2) (%t-min (nth t 2)) t))
+(defn %t-max [t] (if (nth t 3) (%t-max (nth t 3)) t))
+
+(defn %t-delete-min [t]
+  (if (nth t 2)
+    (%t-balance (nth t 0) (nth t 1) (%t-delete-min (nth t 2)) (nth t 3))
+    (nth t 3)))
+
+(defn %t-delete-max [t]
+  (if (nth t 3)
+    (%t-balance (nth t 0) (nth t 1) (nth t 2) (%t-delete-max (nth t 3)))
+    (nth t 2)))
+
+; One tree from the two trees of a deleted node.
+(defn %t-glue [l r]
+  (cond
+    (nil? l)
+      r
+    (nil? r)
+      l
+    (> (%t-size l) (%t-size r))
+      (let [m (%t-max l)]
+        (%t-balance (nth m 0) (nth m 1) (%t-delete-max l) r))
+    :else
+      (let [m (%t-min r)]
+        (%t-balance (nth m 0) (nth m 1) l (%t-delete-min r)))))
+
+(defn %t-delete [cmp t k]
+  (if (nil? t)
+    nil
+    (let [c (cmp k (nth t 0))]
+      (cond
+        (neg? c)
+          (%t-balance (nth t 0) (nth t 1) (%t-delete cmp (nth t 2) k) (nth t 3))
+        (pos? c)
+          (%t-balance (nth t 0) (nth t 1) (nth t 2) (%t-delete cmp (nth t 3) k))
+        :else
+          (%t-glue (nth t 2) (nth t 3))))))
+
+; The node with the key k, or nil.
+(defn %t-find [cmp t k]
+  (loop [t t]
+    (if (nil? t)
+      nil
+      (let [c (cmp k (nth t 0))]
         (cond
           (neg? c)
-            (recur (inc mid) hi)
+            (recur (nth t 2))
           (pos? c)
-            (recur lo mid)
+            (recur (nth t 3))
           :else
-            [mid true]))
-      [lo false])))
+            t)))))
 
-(defn %vec-insert [v i x] (into (conj (subvec v 0 i) x) (subvec v i)))
-(defn %vec-remove [v i] (into (subvec v 0 i) (subvec v (inc i))))
+(defn %t-entry [t] [(nth t 0) (nth t 1)])
+(defn %t-key [t] (nth t 0))
 
-; A map in the order of a comparator. The keys and the values are in two
-; vectors with the same order, so a change costs time linear in the size. The
-; printer of the runtime knows the names and the fields of this type and of
-; PersistentTreeSet.
-(deftype PersistentTreeMap [cmp ks vs]
+; The items of the tree in order, in front of the list acc. mk makes an item
+; from a node.
+(defn %t-items [t acc mk]
+  (if (nil? t)
+    acc
+    (%t-items (nth t 2) (cons (mk t) (%t-items (nth t 3) acc mk)) mk)))
+
+; The items of the nodes with a key from the lower bound to the upper bound, in
+; front of the list acc. lo? and hi? tell whether a key is not below the lower
+; bound and not above the upper one. A subtree out of the bounds is not read.
+(defn %t-range [t lo? hi? mk acc]
+  (if (nil? t)
+    acc
+    (let [k (nth t 0)
+          in-lo (lo? k)
+          in-hi (hi? k)
+          acc (if in-hi (%t-range (nth t 3) lo? hi? mk acc) acc)
+          acc (if (and in-lo in-hi) (cons (mk t) acc) acc)]
+      (if in-lo (%t-range (nth t 2) lo? hi? mk acc) acc))))
+
+; Like %t-items and %t-range, but the list is in the opposite order. The tree is
+; read from the smallest key and each item goes to the front, so one pass makes
+; the list.
+(defn %t-items-rev [t acc mk]
+  (if (nil? t)
+    acc
+    (%t-items-rev (nth t 3) (cons (mk t) (%t-items-rev (nth t 2) acc mk)) mk)))
+
+(defn %t-range-rev [t lo? hi? mk acc]
+  (if (nil? t)
+    acc
+    (let [k (nth t 0)
+          in-lo (lo? k)
+          in-hi (hi? k)
+          acc (if in-lo (%t-range-rev (nth t 2) lo? hi? mk acc) acc)
+          acc (if (and in-lo in-hi) (cons (mk t) acc) acc)]
+      (if in-hi (%t-range-rev (nth t 3) lo? hi? mk acc) acc))))
+
+; A map in the order of a comparator, in a balanced tree. A change takes time
+; logarithmic in the size. The printer, = and hash of the runtime know the
+; names and the fields of this type and of PersistentTreeSet.
+(deftype PersistentTreeMap [cmp root]
   Seqable
-    (-seq [_] (seq (map vector ks vs)))
+    (-seq [_] (%t-items root nil %t-entry))
   Counted
-    (-count [_] (count ks))
+    (-count [_] (%t-size root))
   ILookup
-    (-lookup [_ k] (-lookup _ k nil))
+    (-lookup [m k] (-lookup m k nil))
     (-lookup [_ k nf]
-      (let [r (%sorted-find cmp ks k)]
-        (if (nth r 1) (nth vs (nth r 0)) nf)))
-    (-contains-key [_ k] (nth (%sorted-find cmp ks k) 1))
+      (let [n (%t-find cmp root k)]
+        (if n (nth n 1) nf)))
+    (-contains-key [_ k] (some? (%t-find cmp root k)))
   Associative
-    (-assoc [_ k v]
-      (let [r (%sorted-find cmp ks k)
-            i (nth r 0)]
-        (if (nth r 1)
-          (PersistentTreeMap. cmp ks (assoc vs i v))
-          (PersistentTreeMap. cmp (%vec-insert ks i k) (%vec-insert vs i v)))))
+    (-assoc [_ k v] (PersistentTreeMap. cmp (%t-insert cmp root k v)))
   IPersistentMap
     (-dissoc [m k]
-      (let [r (%sorted-find cmp ks k)
-            i (nth r 0)]
-        (if (nth r 1)
-          (PersistentTreeMap. cmp (%vec-remove ks i) (%vec-remove vs i))
-          m)))
+      (if (%t-find cmp root k) (PersistentTreeMap. cmp (%t-delete cmp root k)) m))
   IPersistentCollection
     (-conj [m e]
       (cond
@@ -2131,41 +2265,97 @@
               (-assoc m (nth e 0) (nth e 1)))
         :else
           (reduce (fn [m2 p] (-assoc m2 (nth p 0) (nth p 1))) m (seq e))))
-    (-empty [_] (PersistentTreeMap. cmp [] [])))
+    (-empty [_] (PersistentTreeMap. cmp nil)))
 
-; A set in the order of a comparator, in one vector.
-(deftype PersistentTreeSet [cmp ks]
+; A set in the order of a comparator, in a balanced tree.
+(deftype PersistentTreeSet [cmp root]
   Seqable
-    (-seq [_] (seq ks))
+    (-seq [_] (%t-items root nil %t-key))
   Counted
-    (-count [_] (count ks))
+    (-count [_] (%t-size root))
   ILookup
-    (-lookup [_ k] (-lookup _ k nil))
+    (-lookup [s k] (-lookup s k nil))
     (-lookup [_ k nf]
-      (let [r (%sorted-find cmp ks k)]
-        (if (nth r 1) (nth ks (nth r 0)) nf)))
-    (-contains-key [_ k] (nth (%sorted-find cmp ks k) 1))
+      (let [n (%t-find cmp root k)]
+        (if n (nth n 0) nf)))
+    (-contains-key [_ k] (some? (%t-find cmp root k)))
   IPersistentSet
     (-disjoin [s k]
-      (let [r (%sorted-find cmp ks k)]
-        (if (nth r 1) (PersistentTreeSet. cmp (%vec-remove ks (nth r 0))) s)))
+      (if (%t-find cmp root k) (PersistentTreeSet. cmp (%t-delete cmp root k)) s))
   IPersistentCollection
     (-conj [s e]
-      (let [r (%sorted-find cmp ks e)]
-        (if (nth r 1) s (PersistentTreeSet. cmp (%vec-insert ks (nth r 0) e)))))
-    (-empty [_] (PersistentTreeSet. cmp [])))
+      (if (%t-find cmp root e) s (PersistentTreeSet. cmp (%t-insert cmp root e nil))))
+    (-empty [_] (PersistentTreeSet. cmp nil)))
 
 (defn sorted-map-by [cmp & kvs]
   (when (odd? (count kvs))
     (throw (ex-info "No value supplied for key" {:key (last kvs)})))
-  (apply assoc (PersistentTreeMap. (%sorted-comparator cmp) [] []) kvs))
+  (apply assoc (PersistentTreeMap. (%sorted-comparator cmp) nil) kvs))
 
 (defn sorted-map [& kvs] (apply sorted-map-by compare kvs))
 
 (defn sorted-set-by [cmp & ks]
-  (reduce conj (PersistentTreeSet. (%sorted-comparator cmp) []) ks))
+  (reduce conj (PersistentTreeSet. (%sorted-comparator cmp) nil) ks))
 
 (defn sorted-set [& ks] (apply sorted-set-by compare ks))
 
 (defn sorted? [x]
   (or (instance? PersistentTreeMap x) (instance? PersistentTreeSet x)))
+
+; A bound of subseq: [:lo pred] or [:hi pred], where pred tells whether a key
+; is inside the bound. The test is >, >=, < or <=. It is known by what it
+; gives for 1 and 2, because the function that a program passes is not always
+; the same object as the one in this file.
+(defn %subseq-bound [cmp test k]
+  (let [a (test 1 2)
+        b (test 2 1)
+        c (test 1 1)]
+    (cond
+      (and (not a) b (not c))
+        [:lo (fn [x] (pos? (cmp x k)))]
+      (and (not a) b c)
+        [:lo (fn [x] (not (neg? (cmp x k))))]
+      (and a (not b) (not c))
+        [:hi (fn [x] (neg? (cmp x k)))]
+      (and a (not b) c)
+        [:hi (fn [x] (not (pos? (cmp x k))))]
+      :else
+        (throw (ex-info "The test of subseq is <, <=, > or >=" {:test test})))))
+
+(defn %sorted-first [sc]
+  (let [t (.-root sc)]
+    (when t
+      (let [n (%t-min t)]
+        (if (map? sc) (%t-entry n) (%t-key n))))))
+
+(defn %sorted-rseq [sc]
+  (seq (%t-items-rev (.-root sc) nil (if (map? sc) %t-entry %t-key))))
+
+(defn %subseq-items [sc bounds rev?]
+  (when-not (sorted? sc) (%type-mismatch))
+  (let [cmp (.-cmp sc)
+        always (fn [_] true)
+        bs (map (fn [b] (%subseq-bound cmp (nth b 0) (nth b 1))) bounds)
+        lo (some (fn [b] (when (= :lo (nth b 0)) (nth b 1))) bs)
+        hi (some (fn [b] (when (= :hi (nth b 0)) (nth b 1))) bs)]
+    (when (and (= 2 (count bs)) (not (and lo hi)))
+      (throw (ex-info "subseq takes a lower and an upper bound" {})))
+    (seq ((if rev? %t-range-rev %t-range)
+          (.-root sc)
+          (or lo always)
+          (or hi always)
+          (if (map? sc) %t-entry %t-key)
+          nil))))
+
+; The items of a sorted collection that are inside the bounds, in order. (subseq
+; sc > 3) or (subseq sc >= 2 < 7).
+(defn subseq
+  ([sc test k] (%subseq-items sc [[test k]] false))
+  ([sc start-test start-key end-test end-key]
+   (%subseq-items sc [[start-test start-key] [end-test end-key]] false)))
+
+; Like subseq, in the opposite order.
+(defn rsubseq
+  ([sc test k] (%subseq-items sc [[test k]] true))
+  ([sc start-test start-key end-test end-key]
+   (%subseq-items sc [[start-test start-key] [end-test end-key]] true)))

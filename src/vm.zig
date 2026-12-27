@@ -482,7 +482,7 @@ const hooked = [_]Hook{
     .{ .name = "first", .mask = P.seqable },
     .{ .name = "rest", .mask = P.seqable },
     .{ .name = "next", .mask = P.seqable },
-    .{ .name = "empty?", .mask = P.seqable },
+    .{ .name = "empty?", .mask = P.seqable | P.counted },
     .{ .name = "vec", .mask = P.seqable },
     .{ .name = "set", .mask = P.seqable },
     .{ .name = "cons", .mask = P.seqable },

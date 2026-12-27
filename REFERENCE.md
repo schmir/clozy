@@ -235,17 +235,23 @@ These are in every program. You do not need to require them.
 `vector vec hash-map array-map hash-set set list list* conj cons assoc dissoc disj get get-in assoc-in update update-in contains? find key val keys vals count nth first second last ffirst fnext nfirst nnext rest next nthnext nthrest peek pop subvec rseq empty merge merge-with select-keys zipmap update-keys update-vals reduce-kv frequencies group-by`
 
 **Sorted collections:**
-`sorted-map sorted-map-by sorted-set sorted-set-by sorted?`. They keep their
-keys in the order of `compare`, or of the comparator that `sorted-map-by`
-and `sorted-set-by` take (a function that gives a number, or a boolean as
-`<` does). `get`, `assoc`, `dissoc`, `conj`, `disj`, `contains?`, `count`,
-`seq`, `keys`, `vals`, `first`, `rest`, `next`, `empty`, `rseq`, `=`,
-`map?`, `set?`, `vec`, `set`, `cons`, `apply`, `sort` and calling the
-collection as a function work on them, and so does printing. A change copies
-the key vector, so it takes time linear in the size. They are not transient,
-and they do not have `subseq` or `rsubseq`. `=` compares them with hash maps
-and sets by content, also inside other collections. They have the hash of
-the hash map or set with the same items, so they work as map keys and set
+`sorted-map sorted-map-by sorted-set sorted-set-by sorted? subseq rsubseq`.
+They keep their keys in the order of `compare`, or of the comparator that
+`sorted-map-by` and `sorted-set-by` take (a function that gives a number, or
+a boolean as `<` does). `get`, `assoc`, `dissoc`, `conj`, `disj`,
+`contains?`, `count`, `seq`, `keys`, `vals`, `first`, `rest`, `next`,
+`empty`, `rseq`, `=`, `map?`, `set?`, `vec`, `set`, `cons`, `apply`, `sort`
+and calling the collection as a function work on them, and so does printing.
+They are weight-balanced trees, so a lookup and a change take time
+logarithmic in the size. `(subseq sc test key)` and
+`(subseq sc start-test start-key end-test end-key)` give the items that are
+inside the bounds, in order (the entries of a map, or the keys of a set), or
+`nil`. The tests are `<`, `<=`, `>` and `>=`. `rsubseq` gives the items in
+the opposite order. `first` and `empty?` do not read the whole collection,
+but `seq`, `rseq`, `last` and the other functions that give a sequence build
+a list of all the items. They are not transient. `=` compares them with hash
+maps and sets by content, also inside other collections. They have the hash
+of the hash map or set with the same items, so they work as map keys and set
 members.
 
 **Protocols for builtins:** A `deftype`, `reify` or `extend` can implement
@@ -254,7 +260,7 @@ these protocols. The builtins in the last column then work on the type.
 | Protocol                | Methods                 | Builtins                                        |
 | ----------------------- | ----------------------- | ----------------------------------------------- |
 | `Seqable`               | `-seq`                  | `seq first rest next empty? vec set cons apply` |
-| `Counted`               | `-count`                | `count`                                         |
+| `Counted`               | `-count`                | `count empty?`                                  |
 | `ILookup`               | `-lookup -contains-key` | `get contains?`, calling the value              |
 | `Associative`           | `-assoc`                | `assoc`                                         |
 | `IPersistentMap`        | `-dissoc`               | `map? dissoc keys vals =`                       |
@@ -263,14 +269,16 @@ these protocols. The builtins in the last column then work on the type.
 | `Indexed`               | `-nth`                  | `nth`                                           |
 | `IDeref`                | `-deref`                | `deref`                                         |
 
-`-seq` gives a seq, or `nil` when there is no item. `-lookup` and `-nth`
-take an optional not-found value. A protocol gives only its own builtins, so
-a map type also needs `Seqable`, `Counted` and `ILookup` for `keys` and `=`.
-Functions that use these builtins, such as `map`, `reduce` and `sort`, work
-too. The sorted collections are made this way. Printing does not call the
-methods. `=` does, also inside other collections, for a type with
-`IPersistentMap` or `IPersistentSet`. Only the sorted collections have a
-hash by content; another type is a map key or set member by identity.
+`-seq` gives a seq, or `nil` when there is no item. `empty?` uses `-count`
+for a type that has `Counted`, and `-seq` for any other `Seqable` type.
+`-lookup` and `-nth` take an optional not-found value. A protocol gives only
+its own builtins, so a map type also needs `Seqable`, `Counted` and
+`ILookup` for `keys` and `=`. Functions that use these builtins, such as
+`map`, `reduce` and `sort`, work too. The sorted collections are made this
+way. Printing does not call the methods. `=` does, also inside other
+collections, for a type with `IPersistentMap` or `IPersistentSet`. Only the
+sorted collections have a hash by content; another type is a map key or set
+member by identity.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`

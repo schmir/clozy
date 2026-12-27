@@ -24,7 +24,8 @@ All notable changes to clozy are in this file.
 - Add `sorted-map`, `sorted-set`, `sorted-map-by`, `sorted-set-by` and
   `sorted?`. They are `deftype`s in the core library. `get`, `assoc`, `seq`,
   `count`, `conj`, `=` and the other core functions work on them, and `rseq`
-  gives them in reverse. A change takes time linear in the size.
+  gives them in reverse. They are balanced trees, so a change takes
+  logarithmic time. `subseq` and `rsubseq` give the items inside bounds.
   `update-vals` keeps a sorted map sorted.
 - A macro can call the functions and the constant data that the program
   defines before the macro is used. Before, it raised `UndefinedGlobal`.

@@ -31,9 +31,10 @@ pub fn hash(x: Value) u32 {
 
 const Sorted = enum { none, map, set };
 
-/// PersistentTreeMap and PersistentTreeSet of core.clj (ADR 0023). Their keys
-/// are in the vector in field 2, and the values of a map in the vector in
-/// field 3. The code here reads the vectors, so it needs no comparator.
+/// PersistentTreeMap and PersistentTreeSet of core.clj (ADR 0023). Field 1 is
+/// the comparator and field 2 is the root of a weight-balanced tree. A node is
+/// a vector [key value left right size], and the empty tree is nil. The code
+/// here walks the tree, so it needs no comparator.
 fn sortedKind(x: Value) Sorted {
     if (!v.isObject(x) or v.kindOf(x) != v.Kind.instance) return .none;
     const name = v.stringBytes(v.get(v.get(x, 0), 0));
@@ -42,51 +43,87 @@ fn sortedKind(x: Value) Sorted {
     return .none;
 }
 
+inline fn nodeAt(node: Value, i: usize) Value {
+    return vec.nth(node, i).?;
+}
+
+fn treeCount(root: Value) usize {
+    return if (root == v.nil) 0 else @intCast(v.unfix(nodeAt(root, 4)));
+}
+
+/// The nodes of a tree in the order of the keys. The depth of a balanced tree
+/// is small, so the stack is short.
+const TreeIter = struct {
+    stack: [128]Value = undefined,
+    len: usize = 0,
+
+    fn init(root: Value) TreeIter {
+        var it: TreeIter = .{};
+        it.pushLeft(root);
+        return it;
+    }
+
+    fn pushLeft(it: *TreeIter, start: Value) void {
+        var n = start;
+        while (n != v.nil) : (n = nodeAt(n, 2)) {
+            if (it.len == it.stack.len) @panic("sorted tree too deep");
+            it.stack[it.len] = n;
+            it.len += 1;
+        }
+    }
+
+    fn next(it: *TreeIter) ?Value {
+        if (it.len == 0) return null;
+        it.len -= 1;
+        const n = it.stack[it.len];
+        it.pushLeft(nodeAt(n, 3));
+        return n;
+    }
+};
+
 /// The hash of a sorted map or set is the hash of the hash map or hash set
 /// with the same items. Any other instance has the hash of its address.
 fn hashInstance(x: Value) u32 {
     const kind = sortedKind(x);
     if (kind == .none) return mix(x);
-    const keys = v.get(x, 2);
     var acc: u32 = 7;
-    var i: usize = 0;
-    while (i < vec.count(keys)) : (i += 1) {
-        const val = if (kind == .map) vec.nth(v.get(x, 3), i).? else v.true_;
-        addHash(&acc, vec.nth(keys, i).?, val);
-    }
+    var it = TreeIter.init(v.get(x, 2));
+    while (it.next()) |n| addHash(&acc, nodeAt(n, 0), if (kind == .map) nodeAt(n, 1) else v.true_);
     return if (kind == .set) acc ^ 0x5e75e7 else acc;
 }
 
 /// a is a sorted map or set. b is equal to it when b is a map or set of the
 /// same kind with the same items.
 fn equalSorted(a: Value, kind: Sorted, b: Value) bool {
-    const keys = v.get(a, 2);
-    const n = vec.count(keys);
+    const root = v.get(a, 2);
+    const n = treeCount(root);
     const is_map = kind == .map;
     const other = sortedKind(b);
     if (other != .none) {
         if (other != kind) return false;
-        const bkeys = v.get(b, 2);
-        if (vec.count(bkeys) != n) return false;
+        const broot = v.get(b, 2);
+        if (treeCount(broot) != n) return false;
         // The same order is the usual case, and it is fast.
         var same = true;
-        var i: usize = 0;
-        while (i < n and same) : (i += 1) same = equal(vec.nth(keys, i).?, vec.nth(bkeys, i).?);
-        if (same) {
-            if (!is_map) return true;
-            i = 0;
-            while (i < n) : (i += 1) {
-                if (!equal(vec.nth(v.get(a, 3), i).?, vec.nth(v.get(b, 3), i).?)) return false;
+        var ia = TreeIter.init(root);
+        var ib = TreeIter.init(broot);
+        while (ia.next()) |na| {
+            const nb = ib.next().?;
+            if (!equal(nodeAt(na, 0), nodeAt(nb, 0)) or (is_map and !equal(nodeAt(na, 1), nodeAt(nb, 1)))) {
+                same = false;
+                break;
             }
-            return true;
         }
-        i = 0;
-        while (i < n) : (i += 1) {
+        if (same) return true;
+        // Other orders: look for each item of a in b.
+        var ja = TreeIter.init(root);
+        while (ja.next()) |na| {
             var found = false;
-            var j: usize = 0;
-            while (j < n and !found) : (j += 1) {
-                if (!equal(vec.nth(keys, i).?, vec.nth(bkeys, j).?)) continue;
-                found = !is_map or equal(vec.nth(v.get(a, 3), i).?, vec.nth(v.get(b, 3), j).?);
+            var jb = TreeIter.init(broot);
+            while (jb.next()) |nb| {
+                if (!equal(nodeAt(na, 0), nodeAt(nb, 0))) continue;
+                found = !is_map or equal(nodeAt(na, 1), nodeAt(nb, 1));
+                break;
             }
             if (!found) return false;
         }
@@ -94,17 +131,17 @@ fn equalSorted(a: Value, kind: Sorted, b: Value) bool {
     }
     if (is_map and v.kindOf(b) == v.Kind.map) {
         if (hamt.count(b) != n) return false;
-        var i: usize = 0;
-        while (i < n) : (i += 1) {
-            const bv = hamt.get(b, vec.nth(keys, i).?) orelse return false;
-            if (!equal(vec.nth(v.get(a, 3), i).?, bv)) return false;
+        var it = TreeIter.init(root);
+        while (it.next()) |na| {
+            const bv = hamt.get(b, nodeAt(na, 0)) orelse return false;
+            if (!equal(nodeAt(na, 1), bv)) return false;
         }
         return true;
     }
     if (!is_map and v.kindOf(b) == v.Kind.set) {
         if (hset.count(b) != n) return false;
-        var i: usize = 0;
-        while (i < n) : (i += 1) if (!hset.contains(b, vec.nth(keys, i).?)) return false;
+        var it = TreeIter.init(root);
+        while (it.next()) |na| if (!hset.contains(b, nodeAt(na, 0))) return false;
         return true;
     }
     return false;
@@ -260,19 +297,19 @@ pub fn print(out: *Out, x: Value, readable: bool) void {
         },
         v.Kind.instance => {
             const name = v.stringBytes(v.get(v.get(x, 0), 0));
-            // The sorted collections of core.clj (ADR 0023): the keys, and the
-            // values of a map, are in vectors, fields 1 and 2 (3 for the map).
+            // The sorted collections of core.clj (ADR 0023): field 2 is the tree.
             const is_map = std.mem.eql(u8, name, "PersistentTreeMap");
             if (is_map or std.mem.eql(u8, name, "PersistentTreeSet")) {
-                const keys = v.get(x, 2);
                 out.put(if (is_map) "{" else "#{");
-                var i: usize = 0;
-                while (i < vec.count(keys)) : (i += 1) {
-                    if (i > 0) out.put(if (is_map) ", " else " ");
-                    print(out, vec.nth(keys, i).?, readable);
+                var it = TreeIter.init(v.get(x, 2));
+                var first = true;
+                while (it.next()) |n| {
+                    if (!first) out.put(if (is_map) ", " else " ");
+                    first = false;
+                    print(out, nodeAt(n, 0), readable);
                     if (is_map) {
                         out.put(" ");
-                        print(out, vec.nth(v.get(x, 3), i).?, readable);
+                        print(out, nodeAt(n, 1), readable);
                     }
                 }
                 out.put("}");
