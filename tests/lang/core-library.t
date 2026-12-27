@@ -97,3 +97,22 @@ More of the core library.
   range compat (0 1 2) 5050
   case still :b 2
   fixes () nil nil nil :miss nil false true true true false true
+
+reduce, map, filter, mapv, filterv, some and every? read a vector by index. They
+give the same as for other collections.
+
+  $ cat > vec.clj <<'EOF'
+  > (prn (reduce + []) (reduce + [5]) (reduce + [1 2 3]) (reduce + 10 []) (reduce + 10 [1 2]) (reduce conj [] [1 2]))
+  > (prn (reduce (fn [a x] (if (> x 2) (reduced a) (+ a x))) 0 [1 2 3 4]) (reduce (fn [a x] (reduced :done)) [1 2 3]) (reduce + (reduced 7) [1 2]) (reduce + [(reduced 7)]))
+  > (prn (map inc []) (map inc [1 2]) (filter odd? []) (filter odd? [1 2 3]) (mapv inc []) (mapv inc [1 2]) (filterv odd? [1 2 3]) (filterv odd? []))
+  > (prn (some odd? []) (some odd? [2 3]) (some #(when (> % 1) (* % 10)) [1 2 3]) (every? odd? []) (every? odd? [1 3]) (every? odd? [1 2]))
+  > (prn (reduce + (list 1 2 3)) (map inc '(1 2)) (some odd? '(2 3)) (reduce + (sorted-set 3 1 2)) (map inc (sorted-set 3 1)) (every? odd? #{1 3}))
+  > (prn (try (reduce + [1 :a]) (catch e (:error e))) (map first [[1] [2]]) (map :a [{:a 1} {:a 2}]) (reduce max [3 1 4]))
+  > EOF
+  $ clozy vec.clj
+  0 5 6 10 13 [1 2]
+  3 :done 7 7
+  () (2 3) () (1 3) [] [2 3] [1 3] []
+  nil true 20 true true false
+  6 (2 3) true 6 (2 4) true
+  :TypeMismatch (1 2) (1 2) 4

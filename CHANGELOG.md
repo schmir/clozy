@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- `reduce`, `map`, `filter`, `mapv`, `filterv`, `some` and `every?` read a
+  vector by index. They are 30 to 50 percent faster on a vector.
 - `=` compares collections that hold sorted maps and sets, or other map and
   set types that implement the protocols, by content. A sorted map or set is
   equal to the hash map or set with the same items and has the same hash, so

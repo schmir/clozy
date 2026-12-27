@@ -49,7 +49,7 @@ the program.
   $ echo '(println (reduce + [1 "a"]))' > lib.clj
   $ clozy run lib.clj
   error: TypeMismatch
-    at reduce-seq (core.clj:*) (glob)
+    at reduce-vec (core.clj:*) (glob)
     at lib.clj:1:10
   [1]
 

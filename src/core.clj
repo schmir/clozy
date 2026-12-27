@@ -46,6 +46,23 @@
 (defn unreduced [x] (if (reduced? x) (get x :val) x))
 (defn ensure-reduced [x] (if (reduced? x) x (reduced x)))
 
+; The vector of (f x) for the items x of the vector v, and the vector of the
+; items for which pred is true. They read v by index.
+(defn %mapv1 [f v]
+  (let [n (count v)]
+    (loop [i 0
+           acc []]
+      (if (< i n) (recur (+ i 1) (conj acc (f (nth v i)))) acc))))
+
+(defn %filterv1 [pred v]
+  (let [n (count v)]
+    (loop [i 0
+           acc []]
+      (if (< i n)
+        (let [x (nth v i)]
+          (recur (+ i 1) (if (pred x) (conj acc x) acc)))
+        acc))))
+
 (defn reduce-seq [f init coll]
   (loop [acc init
          s (seq coll)]
@@ -53,12 +70,25 @@
       (unreduced acc)
       (if s (recur (f acc (first s)) (next s)) acc))))
 
+; reduce-seq for a vector, from the index start. It reads the vector by index,
+; which is faster than a walk with first and next.
+(defn reduce-vec [f init v start]
+  (let [n (count v)]
+    (loop [acc init
+           i start]
+      (if (reduced? acc)
+        (unreduced acc)
+        (if (< i n) (recur (f acc (nth v i)) (+ i 1)) acc)))))
+
 ; (reduce f coll) or (reduce f init coll).
 (defn reduce [f x & more]
   (if (seq more)
-    (reduce-seq f x (first more))
-    (let [s (seq x)]
-      (if s (reduce-seq f (first s) (next s)) (f)))))
+    (let [coll (first more)]
+      (if (vector? coll) (reduce-vec f x coll 0) (reduce-seq f x coll)))
+    (if (vector? x)
+      (if (= 0 (count x)) (f) (reduce-vec f (nth x 0) x 1))
+      (let [s (seq x)]
+        (if s (reduce-seq f (first s) (next s)) (f))))))
 
 ; (map f), (map f coll) or (map f coll1 coll2 ...). With several collections it stops at
 ; the end of the shortest.
@@ -71,11 +101,13 @@
        ([result input] (rf result (f input)))
        ([result input & inputs] (rf result (apply f input inputs))))))
   ([f coll]
-   (loop [s (seq coll)
-          acc []]
-     (if s
-       (recur (next s) (conj acc (f (first s))))
-       (seq-or-empty acc))))
+   (if (vector? coll)
+     (seq-or-empty (%mapv1 f coll))
+     (loop [s (seq coll)
+            acc []]
+       (if s
+         (recur (next s) (conj acc (f (first s))))
+         (seq-or-empty acc)))))
   ([f c1 c2 & more]
    (loop [ss (cons (seq c1) (cons (seq c2) (map seq more)))
           acc []]
@@ -91,11 +123,13 @@
        ([result] (rf result))
        ([result input] (if (pred input) (rf result input) result)))))
   ([pred coll]
-   (loop [s (seq coll)
-          acc []]
-     (if s
-       (recur (next s) (if (pred (first s)) (conj acc (first s)) acc))
-       (seq-or-empty acc)))))
+   (if (vector? coll)
+     (seq-or-empty (%filterv1 pred coll))
+     (loop [s (seq coll)
+            acc []]
+       (if s
+         (recur (next s) (if (pred (first s)) (conj acc (first s)) acc))
+         (seq-or-empty acc))))))
 
 (defn take
   ([n]
@@ -180,17 +214,30 @@
   (seq-or-empty (reduce (fn [acc c] (into acc c)) [] colls)))
 
 (defn some [pred coll]
-  (loop [s (seq coll)]
-    (if s
-      (let [r (pred (first s))]
-        (if r r (recur (next s))))
-      nil)))
+  (if (vector? coll)
+    (let [n (count coll)]
+      (loop [i 0]
+        (if (< i n)
+          (let [r (pred (nth coll i))]
+            (if r r (recur (+ i 1))))
+          nil)))
+    (loop [s (seq coll)]
+      (if s
+        (let [r (pred (first s))]
+          (if r r (recur (next s))))
+        nil))))
 
 (defn every? [pred coll]
-  (loop [s (seq coll)]
-    (if s
-      (if (pred (first s)) (recur (next s)) false)
-      true)))
+  (if (vector? coll)
+    (let [n (count coll)]
+      (loop [i 0]
+        (if (< i n)
+          (if (pred (nth coll i)) (recur (+ i 1)) false)
+          true)))
+    (loop [s (seq coll)]
+      (if s
+        (if (pred (first s)) (recur (next s)) false)
+        true))))
 
 (defn sequence
   ([] ())
@@ -582,9 +629,9 @@
 ; Collections
 
 (defn mapv
-  ([f coll] (vec (map f coll)))
+  ([f coll] (if (vector? coll) (%mapv1 f coll) (vec (map f coll))))
   ([f c1 c2 & more] (vec (apply map f c1 c2 more))))
-(defn filterv [pred coll] (vec (filter pred coll)))
+(defn filterv [pred coll] (if (vector? coll) (%filterv1 pred coll) (vec (filter pred coll))))
 (defn remove
   ([pred] (filter (complement pred)))
   ([pred coll] (filter (complement pred) coll)))
