@@ -31,3 +31,15 @@ _Noreturn void clozy_native_abort(const void* result)
     *active_result = result;
     _longjmp(*active_jump, 1);
 }
+
+// Call f with the registers of the caller saved on the stack. The collector
+// uses this to read the values that native code keeps in registers. _setjmp
+// stores the callee-saved registers in the buffer, and the buffer is in the
+// frame of this function, above the frame of f.
+void clozy_spill_and_call(void (*f)(void*), void* context)
+{
+    jmp_buf buffer;
+    _setjmp(buffer);
+    f(context);
+    __asm__ volatile("" : : "r"(&buffer) : "memory");
+}

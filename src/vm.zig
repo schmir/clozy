@@ -135,6 +135,10 @@ pub const Vm = struct {
     proto_order: []u32 = &.{},
     proto_order_ptr: usize = 0,
     proto_order_len: usize = 0,
+    /// The end of the arguments of the builtin that runs, when they are above
+    /// the registers of the frame (0 otherwise). A call of program code from
+    /// the builtin (`callSync`) must not overwrite them.
+    builtin_end: usize = 0,
     fns: []const FnInfo = &.{},
     /// The values of the names that def and defn give. A root of the collector.
     globals: []Value = &.{},
@@ -231,7 +235,9 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
                 for (0..call.n) |k| frame[2 + k] = call.args[k];
             }
             heap.cells.argc = @intCast(call.n + 1);
+            vm.builtin_end = @intFromPtr(frame + call.n + 2);
             fp[ip[0].a] = builtins.table[id].f(offsetOf(frame));
+            vm.builtin_end = 0;
             return next(ip + 1, fp, vm);
         }
     }
@@ -454,7 +460,7 @@ pub fn op_jf(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
 /// Run the collector if the heap asks for it. Register a is the end of
 /// the frame; the registers below it and all older frames are the roots.
 pub fn op_poll(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
-    if (heap.cells.gc_pending != 0 and heap.hold == 0) collect(fp + ip[0].a);
+    if (heap.cells.gc_pending != 0) collect(fp + ip[0].a);
     return next(ip + 1, fp, vm);
 }
 
@@ -666,7 +672,9 @@ fn slow_call_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
             if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
         }
     }
+    vm.builtin_end = @intFromPtr(call.args + call.n);
     fp[ip[0].a] = builtins.table[id].f(offsetOf(call.args - 1));
+    vm.builtin_end = 0;
     return next(ip + 1, fp, vm);
 }
 
@@ -1362,10 +1370,14 @@ pub fn runMain(vm: *Vm, idx: usize, arg: Value) Outcome {
             const saved_running = running;
             running = vm;
             ops.plain_hook = &plainOfInstance;
+            const outer = heap.native_hi == 0;
+            if (outer) heap.native_hi = @intFromPtr(&run) + @sizeOf(Run);
             const threw = clozy_native_call(runInvoke, &run, &result) != 0;
+            if (outer) heap.native_hi = 0;
             running = saved_running;
             if (threw) {
                 if (unwind(vm, vm.cur_ip, vm.cur_fp)) |to| {
+                    vm.builtin_end = 0;
                     t.ip = to.ip;
                     t.fp = to.fp;
                     continue;
@@ -1406,14 +1418,15 @@ fn errorValue(comptime name: []const u8) Value {
 /// The map or set with the items of an instance of a map type or a set type
 /// (ADR 0023). The printer, = and hash of the runtime call it, because they
 /// cannot call the methods of the type themselves. It runs the core function
-/// %inst-plain. The collector does not run in the call, because the runtime
-/// code that called holds objects that no register keeps alive.
+/// %inst-plain. The collector can run in the call. It reads the native stack
+/// then, for the objects that the runtime code that called holds in Zig
+/// variables (`heap.native_scan`).
 fn plainOfInstance(x: Value) Value {
     const vm = running orelse err.fatal("Unsupported: a map or set type is used while no program runs");
     const f = globalByName(vm, "%inst-plain") orelse err.fatal("Damaged");
-    heap.hold += 1;
+    heap.native_scan += 1;
     const r = callSync(vm, f, &.{x});
-    heap.hold -= 1;
+    heap.native_scan -= 1;
     switch (r) {
         .value => |y| return y,
         .thrown => |t| err.throwValue(t),
@@ -1430,7 +1443,8 @@ pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     const base: [*]Value = blk: {
         if (running) |r| {
             const p = protoOf(r, r.cur_ip) orelse break :blk r.cur_fp + 256;
-            break :blk r.cur_fp + p.nregs;
+            const regs = r.cur_fp + p.nregs;
+            break :blk if (r.builtin_end > @intFromPtr(regs)) @as([*]Value, @ptrFromInt(r.builtin_end)) else regs;
         }
         // Nothing runs: the main stack, which the collector must scan.
         const main_base = sched.mainStack();
@@ -1458,21 +1472,26 @@ pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     if (@intFromPtr(fp + vm.protos[pi].nregs) > vm.limit) return .{ .thrown = errorValue("StackOverflow") };
     var ip: [*]const Ins = vm.protos[pi].code;
     var at = fp;
-    const saved = .{ running, vm.cur_ip, vm.cur_fp, vm.suspended };
+    const saved = .{ running, vm.cur_ip, vm.cur_fp, vm.suspended, vm.builtin_end };
     defer {
         running = saved[0];
         vm.cur_ip = saved[1];
         vm.cur_fp = saved[2];
         vm.suspended = saved[3];
+        vm.builtin_end = saved[4];
     }
     while (true) {
         vm.suspended = false;
         var run: Run = .{ .vm = vm, .ip = ip, .fp = at };
         var result: ?*const anyopaque = null;
         running = vm;
+        const outer = heap.native_hi == 0;
+        if (outer) heap.native_hi = @intFromPtr(&run) + @sizeOf(Run);
         const threw = clozy_native_call(runInvoke, &run, &result) != 0;
+        if (outer) heap.native_hi = 0;
         if (threw) {
             if (unwind(vm, vm.cur_ip, vm.cur_fp)) |to| {
+                vm.builtin_end = 0;
                 ip = to.ip;
                 at = to.fp;
                 continue;

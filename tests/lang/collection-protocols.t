@@ -83,3 +83,39 @@ map or a set, also inside other collections and as a map key.
   true :found true
   1
   "boom"
+
+The collector can run while the runtime waits for the methods of such a type.
+It must keep the objects that the runtime holds: here `set`, `zipmap` and
+`apply hash-map` build a map while they hash the instances, and each `-seq`
+allocates.
+
+  $ cat > gc.clj <<'EOF'
+  > (deftype Bag [m]
+  >   Seqable (-seq [_] (let [junk (vec (range 300))] (if (= 0 (count junk)) nil (seq m))))
+  >   Counted (-count [_] (count m))
+  >   ILookup (-lookup [_ k] (get m k)) (-lookup [_ k nf] (get m k nf)) (-contains-key [_ k] (contains? m k))
+  >   Associative (-assoc [_ k v] (Bag. (assoc m k v)))
+  >   IPersistentMap (-dissoc [_ k] (Bag. (dissoc m k)))
+  >   IPersistentCollection (-conj [_ e] (Bag. (conj m e))) (-empty [_] (Bag. {})))
+  > (set-gc-threshold 50000)
+  > (def c0 (gc-count))
+  > (def items (mapv (fn [i] (->Bag {:i i :s (str "item" i)})) (range 150)))
+  > (def s (set items))
+  > (prn (count s))
+  > (def m (zipmap items (range 150)))
+  > (prn (count m) (get m (->Bag {:i 7 :s "item7"})))
+  > (def hm (apply hash-map (mapcat (fn [b] [b (:i (first (seq b)))]) (take 60 items))))
+  > (prn (count hm))
+  > (prn (count (distinct (concat items items))) (count (frequencies (map #(->Bag {:k (mod % 10)}) (range 100)))))
+  > (prn (every? (fn [b] (contains? s b)) (map (fn [i] (->Bag {:i i :s (str "item" i)})) (range 150))))
+  > (prn (count (pr-str (vec (take 40 items)))))
+  > (prn (> (- (gc-count) c0) 5))
+  > EOF
+  $ clozy gc.clj
+  150
+  150 7
+  60
+  150 10
+  true
+  821
+  true

@@ -28,11 +28,14 @@ at worst they keep an object alive until overwritten.
 
 - **Rule:** a builtin does not call back into program code, and it never
   triggers collection. The one exception is the conversion of an instance of
-  a map type or a set type for `=`, `hash` and printing (ADR 0023). That
-  call runs with `heap.hold` set, so the VM does not collect in it.
-  Operations that invoke program functions (`reduce`, `sort-by` key
-  extraction, custom comparators, protocol dispatch) are written in
-  `src/core.clj` or evaluate user callbacks in program code first.
+  a map type or a set type for `=`, `hash` and printing (ADR 0023). The
+  collector can run in that call. It then also reads the native stack word
+  by word, up to the top of the outermost run of the VM. A word that is the
+  address of an object, or points into one, keeps it alive. This is safe
+  because the collector never moves objects (`heap.native_scan`). Operations
+  that invoke program functions (`reduce`, `sort-by` key extraction, custom
+  comparators, protocol dispatch) are written in `src/core.clj` or evaluate
+  user callbacks in program code first.
 - A builtin loop cannot free intermediate garbage until it returns. Builders
   that know or grow into the final size (`vec.fromSlice`, `vec.Buf`,
   `string/join`) avoid waste; native construction of large maps and sets

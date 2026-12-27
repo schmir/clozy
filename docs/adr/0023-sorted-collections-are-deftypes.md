@@ -76,12 +76,14 @@ collection:
   with the items of the instance (it uses `-seq`). The runtime then goes on
   with that value, so a nested instance is converted when it is met. So such
   an instance is equal to a map or set with the same items, prints as one,
-  has its hash, and works as a map key, a set member, and in `distinct`.
-  `heap.hold` is more than 0 during the call, and the VM does not collect
-  then, because the runtime code that called holds objects that no register
-  keeps alive. A throw in the call goes on as a throw of the builtin. A call
-  that waits is an error. Printing or comparing such an instance while no
-  program runs is an error.
+  has its hash, and works as a map key, a set member, and in `distinct`. The
+  collector can run in the call. The runtime code that called holds objects
+  in Zig variables that no register keeps alive, so `heap.native_scan` is
+  more than 0 during the call, and the collector also reads the native stack
+  (see ADR 0003). The arguments of the builtin stay below the frame of the
+  call (`vm.builtin_end`). A throw in the call goes on as a throw of the
+  builtin. A call that waits is an error. Printing or comparing such an
+  instance while no program runs is an error.
 - `reduced?` looks at built-in maps only, because `contains?` on a sorted
   map compares the key with its keys.
 - A hooked builtin that is called with a sorted collection runs a core

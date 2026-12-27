@@ -8,7 +8,9 @@
 //!   - The roots are the stack of the thread that runs (the registers of the
 //!     VM, up to the top that the caller gives),
 //!     the ranges of linear memory that were added with `addRoot`, and the
-//!     variables of the runtime that were added with `addVarRoot`.
+//!     variables of the runtime that were added with `addVarRoot`. While
+//!     runtime code waits for program code that it called (`native_scan`), the
+//!     native stack is a root too, and a word in it can point into an object.
 //!   - A word of a root is the address of an object only if the bitmap of
 //!     starts says so. This makes it safe to read stale slots of a frame.
 //!   - The collector runs only when the caller asks for it: at the start of a
@@ -90,9 +92,14 @@ fn defaultThreshold() usize {
     return @min(default_threshold, max_heap / 4);
 }
 
-/// More than 0 while runtime code that calls program code is on the stack: the
-/// VM does not collect then (ADR 0023).
-pub var hold: u32 = 0;
+/// More than 0 while runtime code waits for program code that it called (ADR
+/// 0023). The collector then also reads the native stack, from where it is
+/// to `native_hi`, because the Zig variables of that code hold objects that no
+/// register of the VM holds.
+pub var native_scan: u32 = 0;
+/// The top of the native stack of the outermost run of the VM (0 when none runs).
+pub var native_hi: usize = 0;
+extern fn clozy_spill_and_call(f: *const fn (?*anyopaque) callconv(.c) void, context: ?*anyopaque) void;
 pub var bytes_since_gc: usize = 0;
 pub var threshold: usize = default_threshold;
 pub var min_threshold: usize = default_threshold;
@@ -404,6 +411,37 @@ pub fn markValue(v: u64) void {
     mark_len += 1;
 }
 
+/// Mark the object that has the word w, or that has the address w inside it.
+/// A word of the native stack can be a pointer into an object, because the
+/// compiler may keep only that. Other words are not objects.
+fn markNativeWord(w: u64) void {
+    if (w < heap_base or w >= heap_top) return;
+    // The nearest start bit at or before w.
+    var i: usize = (@as(usize, @intCast(w)) - heap_base) >> 3;
+    while (true) {
+        const shift: u3 = @intCast(i & 7);
+        const bits = bitmap[i >> 3] & (@as(u8, 0xff) >> (7 - shift));
+        if (bits != 0) {
+            i = (i & ~@as(usize, 7)) | (7 - @clz(bits));
+            break;
+        }
+        if (i < 8) return;
+        i = (i & ~@as(usize, 7)) - 1;
+    }
+    const addr = heap_base + i * 8;
+    const h = word(addr).*;
+    if (h & 0xff == L.Kind.free or w >= addr + blockWords(h) * 8) return;
+    markValue(addr);
+}
+
+fn scanNative(_: ?*anyopaque) callconv(.c) void {
+    var marker: u64 = 0;
+    const lo = @intFromPtr(&marker) & ~@as(usize, 7);
+    std.mem.doNotOptimizeAway(&marker);
+    var at = lo;
+    while (at < native_hi) : (at += 8) markNativeWord(@as(*const u64, @ptrFromInt(at)).*);
+}
+
 fn scanObject(addr: usize) void {
     const n = blockWords(word(addr).*) - 1;
     var i: usize = 0;
@@ -447,6 +485,7 @@ pub fn collect(top: usize) void {
     for (roots[0..root_count]) |r| markRange(r.ptr, r.words);
     for (var_roots[0..var_root_count]) |values| for (values) |x| markValue(x);
     if (root_hook) |hook| hook();
+    if (native_scan != 0 and native_hi != 0) clozy_spill_and_call(&scanNative, null);
     drain();
     sweep();
     collections += 1;
