@@ -90,6 +90,9 @@ fn defaultThreshold() usize {
     return @min(default_threshold, max_heap / 4);
 }
 
+/// More than 0 while runtime code that calls program code is on the stack: the
+/// VM does not collect then (ADR 0023).
+pub var hold: u32 = 0;
 pub var bytes_since_gc: usize = 0;
 pub var threshold: usize = default_threshold;
 pub var min_threshold: usize = default_threshold;

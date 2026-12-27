@@ -447,7 +447,7 @@ pub fn op_jf(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
 /// Run the collector if the heap asks for it. Register a is the end of
 /// the frame; the registers below it and all older frames are the roots.
 pub fn op_poll(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
-    if (heap.cells.gc_pending != 0) collect(fp + ip[0].a);
+    if (heap.cells.gc_pending != 0 and heap.hold == 0) collect(fp + ip[0].a);
     return next(ip + 1, fp, vm);
 }
 
@@ -465,7 +465,6 @@ const Hook = struct { name: []const u8, mask: u32 };
 /// is not a builtin, but it takes over in the same way when its last argument
 /// is a Seqable instance (%inst-apply).
 const hooked = [_]Hook{
-    .{ .name = "=", .mask = P.map | P.set },
     .{ .name = "map?", .mask = P.map },
     .{ .name = "set?", .mask = P.set },
     .{ .name = "seq", .mask = P.seqable },
@@ -503,7 +502,6 @@ const hook_of = blk: {
     break :blk t;
 };
 
-const equal_hook = hookIndex("=");
 const cons_hook = hookIndex("cons");
 const get_hook = hookIndex("get");
 
@@ -523,10 +521,6 @@ fn protocolsOf(v: Value) u32 {
 /// has an instance to take over.
 fn wantsHook(h: usize, args: []const Value) bool {
     const mask = hooked[h - 1].mask;
-    if (h - 1 == equal_hook) {
-        for (args) |a| if (protocolsOf(a) & mask != 0) return true;
-        return false;
-    }
     const at: usize = if (h - 1 == cons_hook) 1 else 0;
     return args.len > at and protocolsOf(args[at]) & mask != 0;
 }
@@ -580,19 +574,6 @@ pub fn op_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (wantsHook(h, args)) {
             if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
         }
-    }
-    if (h != 0 and h - 1 == equal_hook) {
-        // = of collections that hold instances of map or set types.
-        ops.needs_deep = false;
-        const r = builtins.table[id].f(offsetOf(fp + i.b - 1));
-        if (ops.needs_deep) {
-            ops.needs_deep = false;
-            if (globalByName(vm, "%inst-equal-deep")) |f| {
-                return hookCall(ip, fp, vm, f, (fp + i.b)[0..@as(usize, @intCast(i.x >> 16))]);
-            }
-        }
-        fp[i.a] = r;
-        return next(ip + 1, fp, vm);
     }
     fp[i.a] = builtins.table[id].f(offsetOf(fp + i.b - 1));
     return next(ip + 1, fp, vm);
@@ -677,16 +658,6 @@ fn slow_call_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (wantsHook(h, args)) {
             if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
         }
-    }
-    if (h != 0 and h - 1 == equal_hook) {
-        ops.needs_deep = false;
-        const r = builtins.table[id].f(offsetOf(call.args - 1));
-        if (ops.needs_deep) {
-            ops.needs_deep = false;
-            if (globalByName(vm, "%inst-equal-deep")) |f| return hookCall(ip, fp, vm, f, call.args[0..call.n]);
-        }
-        fp[ip[0].a] = r;
-        return next(ip + 1, fp, vm);
     }
     fp[ip[0].a] = builtins.table[id].f(offsetOf(call.args - 1));
     return next(ip + 1, fp, vm);
@@ -1339,6 +1310,7 @@ pub fn runMain(vm: *Vm, idx: usize, arg: Value) Outcome {
             var result: ?*const anyopaque = null;
             const saved_running = running;
             running = vm;
+            ops.plain_hook = &plainOfInstance;
             const threw = clozy_native_call(runInvoke, &run, &result) != 0;
             running = saved_running;
             if (threw) {
@@ -1380,11 +1352,30 @@ fn errorValue(comptime name: []const u8) Value {
     return thrown;
 }
 
+/// The map or set with the items of an instance of a map type or a set type
+/// (ADR 0023). The printer, = and hash of the runtime call it, because they
+/// cannot call the methods of the type themselves. It runs the core function
+/// %inst-plain. The collector does not run in the call, because the runtime
+/// code that called holds objects that no register keeps alive.
+fn plainOfInstance(x: Value) Value {
+    const vm = running orelse err.fatal("Unsupported: a map or set type is used while no program runs");
+    const f = globalByName(vm, "%inst-plain") orelse err.fatal("Damaged");
+    heap.hold += 1;
+    const r = callSync(vm, f, &.{x});
+    heap.hold -= 1;
+    switch (r) {
+        .value => |y| return y,
+        .thrown => |t| err.throwValue(t),
+        .waits => err.fatal("Unsupported: a map or set type waits in a runtime function"),
+    }
+}
+
 /// Call the function f with args now, on the stack of the thread that runs,
 /// above its frames (or at the start of the main stack when nothing runs).
 /// The scheduler does not see it: the call cannot wait (it gives .waits).
 /// The compiler calls macros so, also while a program runs (load-file).
 pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
+    ops.plain_hook = &plainOfInstance;
     const base: [*]Value = blk: {
         if (running) |r| {
             const p = protoOf(r, r.cur_ip) orelse break :blk r.cur_fp + 256;

@@ -275,10 +275,11 @@ for a type that has `Counted`, and `-seq` for any other `Seqable` type.
 its own builtins, so a map type also needs `Seqable`, `Counted` and
 `ILookup` for `keys` and `=`. Functions that use these builtins, such as
 `map`, `reduce` and `sort`, work too. The sorted collections are made this
-way. Printing does not call the methods. `=` does, also inside other
-collections, for a type with `IPersistentMap` or `IPersistentSet`. Only the
-sorted collections have a hash by content; another type is a map key or set
-member by identity.
+way. A type with `IPersistentMap` or `IPersistentSet` is a map or a set for
+the runtime too: it prints as one, `=` compares it with other maps and sets
+by content (also inside other collections), and it has the hash of the map
+or set with the same items, so it works as a map key and a set member. For
+this the runtime calls `-seq` of the type.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`

@@ -26,9 +26,12 @@ at worst they keep an object alive until overwritten.
 
 ## Consequences
 
-- **Rule:** a builtin never calls back into program code and never triggers
-  collection. Operations that invoke program functions (`reduce`, `sort-by`
-  key extraction, custom comparators, protocol dispatch) are written in
+- **Rule:** a builtin does not call back into program code, and it never
+  triggers collection. The one exception is the conversion of an instance of
+  a map type or a set type for `=`, `hash` and printing (ADR 0023). That
+  call runs with `heap.hold` set, so the VM does not collect in it.
+  Operations that invoke program functions (`reduce`, `sort-by` key
+  extraction, custom comparators, protocol dispatch) are written in
   `src/core.clj` or evaluate user callbacks in program code first.
 - A builtin loop cannot free intermediate garbage until it returns. Builders
   that know or grow into the final size (`vec.fromSlice`, `vec.Buf`,

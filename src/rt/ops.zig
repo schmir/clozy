@@ -85,7 +85,7 @@ const TreeIter = struct {
 /// with the same items. Any other instance has the hash of its address.
 fn hashInstance(x: Value) u32 {
     const kind = sortedKind(x);
-    if (kind == .none) return mix(x);
+    if (kind == .none) return if (isUserMapOrSet(x)) hash(plainOf(x)) else mix(x);
     var acc: u32 = 7;
     var it = TreeIter.init(v.get(x, 2));
     while (it.next()) |n| addHash(&acc, nodeAt(n, 0), if (kind == .map) nodeAt(n, 1) else v.true_);
@@ -176,17 +176,23 @@ fn isSequential(x: Value) bool {
     };
 }
 
-/// Set by `equal` when it meets an instance of another type that is a map or a
-/// set (the type has IPersistentMap or IPersistentSet, ADR 0023). The Zig code
-/// cannot call the methods of the type, so the answer false is not reliable. The VM
-/// asks the core function %inst-equal-deep after a call of `=`.
-pub var needs_deep: bool = false;
+/// Gives the map or set with the items of an instance of a map type or a set
+/// type (ADR 0023). The VM sets it. The Zig code cannot call the methods of
+/// such a type, so it asks the VM, which calls program code.
+pub var plain_hook: ?*const fn (Value) Value = null;
 
 /// The bits of IPersistentMap and IPersistentSet in the protocols of a type.
 const map_or_set_protocols: usize = L.Protocol.map | L.Protocol.set;
 
-fn isMapOrSetInstance(x: Value) bool {
-    return v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & map_or_set_protocols != 0;
+/// An instance of a type with IPersistentMap or IPersistentSet, other than the
+/// sorted collections, which the code here reads itself.
+fn isUserMapOrSet(x: Value) bool {
+    return v.isObject(x) and v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & map_or_set_protocols != 0 and sortedKind(x) == .none;
+}
+
+fn plainOf(x: Value) Value {
+    const f = plain_hook orelse @import("err.zig").fatal("Unsupported: a map or set type is used while no program runs");
+    return f(x);
 }
 
 pub fn equal(a: Value, b: Value) bool {
@@ -195,11 +201,12 @@ pub fn equal(a: Value, b: Value) bool {
     const ka = v.kindOf(a);
     const kb = v.kindOf(b);
     if (ka == v.Kind.instance or kb == v.Kind.instance) {
+        if (isUserMapOrSet(a)) return equal(plainOf(a), b);
+        if (isUserMapOrSet(b)) return equal(a, plainOf(b));
         const sa = sortedKind(a);
         if (sa != .none) return equalSorted(a, sa, b);
         const sb = sortedKind(b);
         if (sb != .none) return equalSorted(b, sb, a);
-        if (isMapOrSetInstance(a) or isMapOrSetInstance(b)) needs_deep = true;
         return false;
     }
     if (ka == v.Kind.string and kb == v.Kind.string) return std.mem.eql(u8, v.stringBytes(a), v.stringBytes(b));
@@ -316,6 +323,7 @@ pub fn print(out: *Out, x: Value, readable: bool) void {
                 out.put("}");
                 return;
             }
+            if (isUserMapOrSet(x)) return print(out, plainOf(x), readable);
             out.put("#<");
             out.put(name);
             out.put(">");

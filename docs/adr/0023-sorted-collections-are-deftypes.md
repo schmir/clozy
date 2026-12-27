@@ -45,8 +45,8 @@ collection:
 
 - The printer of the runtime (`src/rt/ops.zig`) prints the two sorted types
   (they have the `tree` bit of the type) as a map and a set, also inside
-  other collections. It does not call user code, so other types print as
-  `#<Name>`.
+  other collections. Another type with `IPersistentMap` or `IPersistentSet`
+  is printed as the map or set that `%inst-plain` makes from it (see below).
 - The pruner (`src/lang.zig`) finds core functions by the names in the
   forms. No form names `%inst-NAME`, so it keeps them all when a live form
   makes an instance (it names `%new-instance`).
@@ -68,12 +68,20 @@ collection:
   set is equal to a hash map or set with the same items and has the same
   hash. So it works as a map key, a set member, and in `distinct`,
   `frequencies` and `contains?`.
-- Another type with `IPersistentMap` or `IPersistentSet` cannot be compared
-  in Zig. `ops.equal` sets `ops.needs_deep` when it meets such an instance
-  and gives false. After the call of `=`, the VM sees the flag and calls
-  `%inst-equal-deep` with the same arguments, which compares the items with
-  the protocols. Only `=` does this. Map keys, set members, `distinct` and
-  `hash` take such an instance by identity, and it has no content hash.
+- Another type with `IPersistentMap` or `IPersistentSet` is read by calling
+  program code from the runtime (this changes the rule of ADR 0003, see
+  there). `ops.equal`, `ops.hash` and the printer call `ops.plain_hook`,
+  which the VM sets to `plainOfInstance`. That function runs the core
+  function `%inst-plain` with `vm.callSync` and gives a built-in map or set
+  with the items of the instance (it uses `-seq`). The runtime then goes on
+  with that value, so a nested instance is converted when it is met. So such
+  an instance is equal to a map or set with the same items, prints as one,
+  has its hash, and works as a map key, a set member, and in `distinct`.
+  `heap.hold` is more than 0 during the call, and the VM does not collect
+  then, because the runtime code that called holds objects that no register
+  keeps alive. A throw in the call goes on as a throw of the builtin. A call
+  that waits is an error. Printing or comparing such an instance while no
+  program runs is an error.
 - `reduced?` looks at built-in maps only, because `contains?` on a sorted
   map compares the key with its keys.
 - A hooked builtin that is called with a sorted collection runs a core

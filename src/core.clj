@@ -2000,76 +2000,12 @@
 
 ; The kind, :map or :set, of a built-in map or set, or of an instance that
 ; implements IPersistentMap or IPersistentSet. Otherwise nil.
-(defn %coll-kind-of [x]
-  (cond
-    (map? x)
-      :map
-    (set? x)
-      :set
-    :else
-      nil))
-
-; Maps and sets are equal when they have the same items. = on an instance uses
-; count, contains?, get and seq, so the type needs the protocols for them.
-(defn %coll-equal [a b]
-  (let [ka (%coll-kind-of a)]
-    (cond
-      (nil? ka)
-        (identical? a b)
-      (not= ka (%coll-kind-of b))
-        false
-      (not= (count a) (count b))
-        false
-      ; A sorted collection throws when it compares keys of different types.
-      ; The collections are not equal then.
-      (= ka :map)
-        (try
-          (every? (fn [e] (and (contains? b (nth e 0)) (= (nth e 1) (get b (nth e 0))))) (seq a))
-          (catch e false))
-      :else
-        (try
-          (every? (fn [e] (contains? b e)) (seq a))
-          (catch e false)))))
-
-(defn %inst-= [a b & more]
-  (and (%coll-equal a b)
-       (or (empty? more) (apply %inst-= b more))))
-
-; = for built-in collections that hold instances of map or set types. The
-; builtin = gives up when it meets such an instance, and the VM calls this
-; function with the same arguments. It compares the items one by one.
-(defn %inst-equal-deep [a b & more]
-  (and (%equal-deep a b)
-       (or (empty? more) (apply %inst-equal-deep b more))))
-
-(defn %equal-deep [a b]
-  (let [ka (%coll-kind-of a)
-        kb (%coll-kind-of b)]
-    (cond
-      (or ka kb)
-        (and (= ka kb)
-             (= (count a) (count b))
-             (try
-               (if (= ka :map)
-                 (every? (fn [e]
-                           (let [k (nth e 0)]
-                             (and (contains? b k) (%equal-deep (nth e 1) (get b k)))))
-                         (seq a))
-                 (every? (fn [e] (contains? b e)) (seq a)))
-               (catch e false)))
-      (and (or (vector? a) (seq? a)) (or (vector? b) (seq? b)))
-        (and (= (count a) (count b))
-             (loop [x (seq a)
-                    y (seq b)]
-               (cond
-                 (nil? x)
-                   true
-                 (%equal-deep (first x) (first y))
-                   (recur (next x) (next y))
-                 :else
-                   false)))
-      :else
-        (= a b))))
+; The map or set with the items of an instance of a map type or a set type. The
+; runtime calls it to print, compare and hash such an instance (ADR 0023).
+(defn %inst-plain [x]
+  (if (map? x)
+    (reduce (fn [m e] (assoc m (nth e 0) (nth e 1))) {} (seq x))
+    (set (seq x))))
 
 ; A comparator may give a number, or a boolean as < does.
 (defn %sorted-comparator [cmp]

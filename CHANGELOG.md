@@ -9,6 +9,9 @@ All notable changes to clozy are in this file.
   equal to the hash map or set with the same items and has the same hash, so
   it works as a map key and a set member. Before, such an item was equal
   only to itself.
+- A type with `IPersistentMap` or `IPersistentSet` prints as a map or a set,
+  and has the hash of the map or set with the same items. So it works as a
+  map key and a set member. For this the runtime calls `-seq` of the type.
 - clojure.test: add `test-var`, `test-vars`, `run-test-var` and
   `run-test-vars`. They take the function that `deftest` defines. `report`
   also gets `:begin-test-var` and `:end-test-var`.

@@ -50,3 +50,36 @@ or IDeref works with the builtins that belong to it.
   (1 2 3) (2) nil true false true true
   99 :boxed
   :TypeMismatch :TypeMismatch nil
+
+A type with IPersistentMap or IPersistentSet prints, compares and hashes as a
+map or a set, also inside other collections and as a map key.
+
+  $ cat > content.clj <<'EOF'
+  > (deftype Bag [m]
+  >   Seqable (-seq [_] (seq m))
+  >   Counted (-count [_] (count m))
+  >   ILookup (-lookup [_ k] (get m k)) (-lookup [_ k nf] (get m k nf)) (-contains-key [_ k] (contains? m k))
+  >   Associative (-assoc [_ k v] (Bag. (assoc m k v)))
+  >   IPersistentMap (-dissoc [_ k] (Bag. (dissoc m k)))
+  >   IPersistentCollection (-conj [_ e] (Bag. (conj m e))) (-empty [_] (Bag. {})))
+  > (deftype Tags [s]
+  >   Seqable (-seq [_] (seq s))
+  >   Counted (-count [_] (count s))
+  >   ILookup (-lookup [_ k] (get s k)) (-lookup [_ k nf] (get s k nf)) (-contains-key [_ k] (contains? s k))
+  >   IPersistentSet (-disjoin [_ k] (Tags. (disj s k)))
+  >   IPersistentCollection (-conj [_ e] (Tags. (conj s e))) (-empty [_] (Tags. #{})))
+  > (def b (->Bag {:a 1 :b 2}))
+  > (def t (->Tags #{1 2}))
+  > (prn b t [b {:k t}] (pr-str b) (str t))
+  > (prn (= b {:a 1 :b 2}) (= {:a 1 :b 2} b) (= [b] [{:a 1 :b 2}]) (= t #{1 2}) (= (sorted-map :a 1 :b 2) b))
+  > (prn (= (hash b) (hash {:a 1 :b 2})) (get {b :found} (->Bag {:b 2 :a 1})) (contains? #{t} (->Tags #{2 1})))
+  > (prn (count (distinct [b (->Bag {:a 1 :b 2}) {:a 1 :b 2}])))
+  > (dotimes [i 100000] (pr-str (->Bag {:i i})))
+  > (prn (try (pr-str (->Bag (reify Seqable (-seq [_] (throw (ex-info "boom" {})))))) (catch e (ex-message e))))
+  > EOF
+  $ clozy content.clj
+  {:a 1, :b 2} #{1 2} [{:a 1, :b 2} {:k #{1 2}}] "{:a 1, :b 2}" "#{1 2}"
+  true true true true true
+  true :found true
+  1
+  "boom"
