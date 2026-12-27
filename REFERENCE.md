@@ -285,6 +285,8 @@ this the runtime calls `-seq` of the type.
 that implements `IPersistentCollection`, `Seqable`, `Counted`,
 `Associative`, `Indexed` or `ILookup`. `Sequential` is a marker protocol
 with no methods: a type that declares it makes `sequential?` true.
+`Reversible` has one method, `-rseq`. A type that implements it works with
+`rseq` and makes `reversible?` true. The sorted collections have it.
 
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`

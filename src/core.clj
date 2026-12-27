@@ -921,7 +921,7 @@
 (defn seqable? [x] (or (nil? x) (coll? x) (string? x) (%has-protocol? Seqable x)))
 (defn counted? [x] (or (vector? x) (map? x) (set? x) (seq? x) (%has-protocol? Counted x)))
 (defn indexed? [x] (or (vector? x) (%has-protocol? Indexed x)))
-(defn reversible? [x] (vector? x))
+(defn reversible? [x] (or (vector? x) (%has-protocol? Reversible x)))
 (defn map-entry? [x] (and (vector? x) (= (count x) 2)))
 ; A function or multimethod (not a keyword or collection).
 (defn %callable? [x] (or (fn? x) (some? (%multifn-state x))))
@@ -1169,8 +1169,8 @@
   (cond
     (vector? v)
       (if (seq v) (reverse v) nil)
-    (sorted? v)
-      (%sorted-rseq v)
+    (%has-protocol? Reversible v)
+      (-rseq v)
     :else
       (%type-mismatch)))
 
@@ -2011,6 +2011,12 @@
 ; It has no methods and no bit: only sequential? reads it.
 (defprotocol Sequential)
 
+; rseq: the items in the opposite order, or nil when there is no item. The
+; sorted collections have it. It uses no protocol bit, because rseq is a core
+; function and not a builtin.
+(defprotocol Reversible
+  (-rseq [x]))
+
 ; A marker for the types of the sorted collections. It sets the `tree` bit of
 ; the type: the runtime may read the comparator in field 1 and the tree in
 ; field 2 to print, compare and hash an instance (src/rt/layout.zig).
@@ -2264,6 +2270,8 @@
 ; names and the fields of this type and of PersistentTreeSet.
 (deftype PersistentTreeMap [cmp root]
   %Tree
+  Reversible
+    (-rseq [m] (%sorted-rseq m))
   Seqable
     (-seq [_] (%t-items root nil %t-entry))
   Counted
@@ -2295,6 +2303,8 @@
 ; A set in the order of a comparator, in a balanced tree.
 (deftype PersistentTreeSet [cmp root]
   %Tree
+  Reversible
+    (-rseq [s] (%sorted-rseq s))
   Seqable
     (-seq [_] (%t-items root nil %t-key))
   Counted

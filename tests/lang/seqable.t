@@ -75,3 +75,18 @@ a set, nil, a string, a number, a keyword and a function.
   sequential? [0 0 0 0 0 1 0 0 0 1 1 0 0 0 0 0 0 0]
   indexed? [0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 0 0]
   ifn? [0 0 0 0 1 0 0 1 1 1 0 1 1 0 0 0 1 1]
+
+A type with Reversible works with rseq and reversible?. A type without it does
+not.
+
+  $ cat > rev.clj <<'EOF'
+  > (deftype R [v] Reversible (-rseq [_] (seq (reverse v))))
+  > (deftype N [v])
+  > (prn (rseq (->R [1 2 3])) (reversible? (->R [1])) (reversible? (->N 1)) (reversible? [1]) (reversible? (sorted-map)) (reversible? {}))
+  > (prn (rseq (sorted-map 1 :a 2 :b)) (rseq (sorted-set 3 1 2)) (rseq [1 2]) (rseq []) (rseq (sorted-set)))
+  > (prn (try (rseq (->N 1)) (catch e (:error e))) (try (rseq {}) (catch e (:error e))) (rseq (reify Reversible (-rseq [_] :r))))
+  > EOF
+  $ clozy rev.clj
+  (3 2 1) true false true true false
+  ([2 :b] [1 :a]) (3 2 1) (2 1) nil nil
+  :TypeMismatch :TypeMismatch :r

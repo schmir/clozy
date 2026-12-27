@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add the protocol `Reversible` with the method `-rseq`. `rseq` and
+  `reversible?` work with a type that implements it. `reversible?` is now
+  true for the sorted collections.
 - `coll?`, `seqable?`, `counted?`, `associative?`, `indexed?` and `ifn?` are
   true for a type that implements `IPersistentCollection`, `Seqable`,
   `Counted`, `Associative`, `Indexed` or `ILookup`. The new marker protocol
