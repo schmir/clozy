@@ -50,3 +50,28 @@ conj of a map takes a map instance (also a sorted map), so merge does too.
   "1,2,3" "123" "1-2-3" "1,2" "" "1,2" ""
   {:c 3, :a 1} {:c 3, :a 1} {:c 3, :a 1, :d 4} #{1 #{2}} [{:a 1}]
   :TypeMismatch :TypeMismatch :TypeMismatch
+
+The type predicates see the protocols of a type. The columns are a type with
+Seqable, IPersistentCollection, Counted, Indexed, Associative with ILookup,
+Sequential, a reify with Seqable, a sorted map and set, a vector, a list, a map,
+a set, nil, a string, a number, a keyword and a function.
+
+  $ cat > preds.clj <<'EOF'
+  > (deftype A [x] Seqable (-seq [_] nil))
+  > (deftype B [x] IPersistentCollection (-conj [a e] a) (-empty [a] a))
+  > (deftype D [x] Counted (-count [_] 0))
+  > (deftype I [x] Indexed (-nth [_ i] 1) (-nth [_ i nf] nf))
+  > (deftype Ma [x] Associative (-assoc [a k v] a) ILookup (-lookup [_ k] 1) (-lookup [_ k nf] nf) (-contains-key [_ k] true))
+  > (deftype Q [x] Sequential Seqable (-seq [_] nil))
+  > (def xs [(->A 1) (->B 1) (->D 1) (->I 1) (->Ma 1) (->Q 1) (reify Seqable (-seq [_] nil)) (sorted-map) (sorted-set) [1] '(1) {} #{} nil "s" 5 :k inc])
+  > (doseq [[n f] [["coll?" coll?] ["seqable?" seqable?] ["counted?" counted?] ["associative?" associative?] ["sequential?" sequential?] ["indexed?" indexed?] ["ifn?" ifn?]]]
+  >   (println n (mapv (fn [x] (if (f x) 1 0)) xs)))
+  > EOF
+  $ clozy preds.clj
+  coll? [0 1 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0]
+  seqable? [1 1 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0]
+  counted? [0 0 1 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0]
+  associative? [0 0 0 0 1 0 0 1 0 1 0 1 0 0 0 0 0 0]
+  sequential? [0 0 0 0 0 1 0 0 0 1 1 0 0 0 0 0 0 0]
+  indexed? [0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 0 0]
+  ifn? [0 0 0 0 1 0 0 1 1 1 0 1 1 0 0 0 1 1]

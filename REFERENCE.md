@@ -281,6 +281,11 @@ by content (also inside other collections), and it has the hash of the map
 or set with the same items, so it works as a map key and a set member. For
 this the runtime calls `-seq` of the type.
 
+`coll? seqable? counted? associative? indexed? ifn?` are true for a type
+that implements `IPersistentCollection`, `Seqable`, `Counted`,
+`Associative`, `Indexed` or `ILookup`. `Sequential` is a marker protocol
+with no methods: a type that declares it makes `sequential?` true.
+
 **Sequences:**
 `seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`
 

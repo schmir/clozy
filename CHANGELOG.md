@@ -4,6 +4,10 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- `coll?`, `seqable?`, `counted?`, `associative?`, `indexed?` and `ifn?` are
+  true for a type that implements `IPersistentCollection`, `Seqable`,
+  `Counted`, `Associative`, `Indexed` or `ILookup`. The new marker protocol
+  `Sequential` makes `sequential?` true for a type.
 - `count`, `keys`, `vals` and `string/join` take a type that has only
   `Seqable`. `conj` of a map takes a map type, also a sorted map, so `merge`
   does too. Before, they raised `TypeMismatch`.

@@ -912,18 +912,27 @@
 
 ; A list is any seq here: the view of a vector counts as a list.
 (defn list? [x] (seq? x))
-(defn coll? [x] (or (seq? x) (vector? x) (map? x) (set? x)))
-(defn sequential? [x] (or (seq? x) (vector? x)))
-(defn associative? [x] (or (map? x) (vector? x)))
-(defn seqable? [x] (or (nil? x) (coll? x) (string? x)))
-(defn counted? [x] (or (vector? x) (map? x) (set? x) (seq? x)))
-(defn indexed? [x] (vector? x))
+; A type that implements the protocol is also in these tests. Sequential is a
+; marker that a type can declare.
+(defn coll? [x]
+  (or (seq? x) (vector? x) (map? x) (set? x) (%has-protocol? IPersistentCollection x)))
+(defn sequential? [x] (or (seq? x) (vector? x) (%has-protocol? Sequential x)))
+(defn associative? [x] (or (map? x) (vector? x) (%has-protocol? Associative x)))
+(defn seqable? [x] (or (nil? x) (coll? x) (string? x) (%has-protocol? Seqable x)))
+(defn counted? [x] (or (vector? x) (map? x) (set? x) (seq? x) (%has-protocol? Counted x)))
+(defn indexed? [x] (or (vector? x) (%has-protocol? Indexed x)))
 (defn reversible? [x] (vector? x))
 (defn map-entry? [x] (and (vector? x) (= (count x) 2)))
 ; A function or multimethod (not a keyword or collection).
 (defn %callable? [x] (or (fn? x) (some? (%multifn-state x))))
 (defn ifn? [x]
-  (or (%callable? x) (keyword? x) (symbol? x) (map? x) (set? x) (vector? x)))
+  (or (%callable? x)
+      (keyword? x)
+      (symbol? x)
+      (map? x)
+      (set? x)
+      (vector? x)
+      (%has-protocol? ILookup x)))
 
 ; The text before the first /, as in Clojure. The symbol / has no namespace.
 (defn namespace [x]
@@ -1997,6 +2006,10 @@
 
 (defprotocol IDeref
   (-deref [x]))
+
+; A marker for a type whose instances have an order, like a list or a vector.
+; It has no methods and no bit: only sequential? reads it.
+(defprotocol Sequential)
 
 ; A marker for the types of the sorted collections. It sets the `tree` bit of
 ; the type: the runtime may read the comparator in field 1 and the tree in
