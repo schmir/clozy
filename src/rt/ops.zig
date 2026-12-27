@@ -24,8 +24,90 @@ pub fn hash(x: Value) u32 {
         v.Kind.map => hashMap(x),
         v.Kind.set => hashMap(hset.members(x)) ^ 0x5e75e7,
         v.Kind.float => hashFloat(v.floatOf(x)),
+        v.Kind.instance => hashInstance(x),
         else => mix(x),
     };
+}
+
+const Sorted = enum { none, map, set };
+
+/// PersistentTreeMap and PersistentTreeSet of core.clj (ADR 0023). Their keys
+/// are in the vector in field 2, and the values of a map in the vector in
+/// field 3. The code here reads the vectors, so it needs no comparator.
+fn sortedKind(x: Value) Sorted {
+    if (!v.isObject(x) or v.kindOf(x) != v.Kind.instance) return .none;
+    const name = v.stringBytes(v.get(v.get(x, 0), 0));
+    if (std.mem.eql(u8, name, "PersistentTreeMap")) return .map;
+    if (std.mem.eql(u8, name, "PersistentTreeSet")) return .set;
+    return .none;
+}
+
+/// The hash of a sorted map or set is the hash of the hash map or hash set
+/// with the same items. Any other instance has the hash of its address.
+fn hashInstance(x: Value) u32 {
+    const kind = sortedKind(x);
+    if (kind == .none) return mix(x);
+    const keys = v.get(x, 2);
+    var acc: u32 = 7;
+    var i: usize = 0;
+    while (i < vec.count(keys)) : (i += 1) {
+        const val = if (kind == .map) vec.nth(v.get(x, 3), i).? else v.true_;
+        addHash(&acc, vec.nth(keys, i).?, val);
+    }
+    return if (kind == .set) acc ^ 0x5e75e7 else acc;
+}
+
+/// a is a sorted map or set. b is equal to it when b is a map or set of the
+/// same kind with the same items.
+fn equalSorted(a: Value, kind: Sorted, b: Value) bool {
+    const keys = v.get(a, 2);
+    const n = vec.count(keys);
+    const is_map = kind == .map;
+    const other = sortedKind(b);
+    if (other != .none) {
+        if (other != kind) return false;
+        const bkeys = v.get(b, 2);
+        if (vec.count(bkeys) != n) return false;
+        // The same order is the usual case, and it is fast.
+        var same = true;
+        var i: usize = 0;
+        while (i < n and same) : (i += 1) same = equal(vec.nth(keys, i).?, vec.nth(bkeys, i).?);
+        if (same) {
+            if (!is_map) return true;
+            i = 0;
+            while (i < n) : (i += 1) {
+                if (!equal(vec.nth(v.get(a, 3), i).?, vec.nth(v.get(b, 3), i).?)) return false;
+            }
+            return true;
+        }
+        i = 0;
+        while (i < n) : (i += 1) {
+            var found = false;
+            var j: usize = 0;
+            while (j < n and !found) : (j += 1) {
+                if (!equal(vec.nth(keys, i).?, vec.nth(bkeys, j).?)) continue;
+                found = !is_map or equal(vec.nth(v.get(a, 3), i).?, vec.nth(v.get(b, 3), j).?);
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+    if (is_map and v.kindOf(b) == v.Kind.map) {
+        if (hamt.count(b) != n) return false;
+        var i: usize = 0;
+        while (i < n) : (i += 1) {
+            const bv = hamt.get(b, vec.nth(keys, i).?) orelse return false;
+            if (!equal(vec.nth(v.get(a, 3), i).?, bv)) return false;
+        }
+        return true;
+    }
+    if (!is_map and v.kindOf(b) == v.Kind.set) {
+        if (hset.count(b) != n) return false;
+        var i: usize = 0;
+        while (i < n) : (i += 1) if (!hset.contains(b, vec.nth(keys, i).?)) return false;
+        return true;
+    }
+    return false;
 }
 
 fn hashFloat(f: f64) u32 {
@@ -57,9 +139,9 @@ fn isSequential(x: Value) bool {
     };
 }
 
-/// Set by `equal` when it meets an instance that is a map or a set (the type
-/// has IPersistentMap or IPersistentSet, ADR 0023). The Zig code cannot call
-/// the methods of the type, so the answer false is not reliable then. The VM
+/// Set by `equal` when it meets an instance of another type that is a map or a
+/// set (the type has IPersistentMap or IPersistentSet, ADR 0023). The Zig code
+/// cannot call the methods of the type, so the answer false is not reliable. The VM
 /// asks the core function %inst-equal-deep after a call of `=`.
 pub var needs_deep: bool = false;
 
@@ -76,6 +158,10 @@ pub fn equal(a: Value, b: Value) bool {
     const ka = v.kindOf(a);
     const kb = v.kindOf(b);
     if (ka == v.Kind.instance or kb == v.Kind.instance) {
+        const sa = sortedKind(a);
+        if (sa != .none) return equalSorted(a, sa, b);
+        const sb = sortedKind(b);
+        if (sb != .none) return equalSorted(b, sb, a);
         if (isMapOrSetInstance(a) or isMapOrSetInstance(b)) needs_deep = true;
         return false;
     }

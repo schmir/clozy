@@ -81,6 +81,30 @@ set has no assoc and no dissoc. update-vals keeps a sorted map sorted.
   true false false true
   false true true
 
+A sorted collection is equal to the hash map or set with the same items, and
+has the same hash. So it works as a key of a map and as a member of a set, and
+with distinct and frequencies.
+
+  $ cat > keys.clj <<'EOF'
+  > (def a (sorted-map :x 1 :y 2))
+  > (def s (sorted-set 3 1 2))
+  > (prn (= (hash a) (hash {:x 1 :y 2})) (= (hash s) (hash #{1 2 3})) (= (hash (sorted-set)) (hash #{})))
+  > (prn (get {a :found} {:x 1 :y 2}) (get {{:x 1 :y 2} :found} a) (get {s :set} #{1 2 3}))
+  > (prn (contains? #{s} #{1 2 3}) (contains? #{#{1 2 3}} s) (contains? #{s} #{1 2}))
+  > (prn (distinct [a {:x 1 :y 2} (sorted-map :y 2 :x 1) {:x 2}]))
+  > (prn (frequencies [s #{1 2 3} (sorted-set 1 2)]))
+  > (prn (= (sorted-set-by > 1 2 3) (sorted-set 1 2 3)) (= (sorted-map-by > 1 :a 2 :b) (sorted-map 1 :a 2 :b)))
+  > (prn (= (sorted-map 1 2) (sorted-map 1 3)) (= (sorted-map) (sorted-set)) (= (sorted-set 1) (sorted-map 1 1)))
+  > EOF
+  $ clozy keys.clj
+  true true true
+  :found :found :set
+  true true false
+  ({:x 1, :y 2} {:x 2})
+  {#{1 2 3} 2, #{1 2} 1}
+  true true
+  false false false
+
 A deftype that is not a sorted collection keeps its old behavior.
 
   $ clozy -e '(deftype T [a]) (prn (empty (T. 1)) (= (T. 1) (T. 1)))'

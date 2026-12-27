@@ -56,14 +56,17 @@ collection:
 - A protocol gives only the builtins of its row. A type that implements
   `Seqable` has no `count`, and a type with `IPersistentMap` needs
   `Seqable`, `Counted` and `ILookup` for `=` and for `keys`.
-- `=` of built-in collections that hold map or set instances: `ops.equal`
-  sets `ops.needs_deep` when it meets such an instance and gives false.
-  After the call of `=`, the VM sees the flag and calls `%inst-equal-deep`
-  with the same arguments, which compares the items with the protocols. The
-  builtin also runs when no instance is there, so there is no cost for them.
-- Other Zig code that compares or hashes values (`hash`, map keys, set
-  membership, `distinct`) does not know the types. An instance is equal only
-  to itself there, and it has no hash.
+- `ops.equal` and `ops.hash` know the two sorted types by name, like the
+  printer, and read their key and value vectors (no comparator is needed). A
+  sorted map or set is equal to a hash map or set with the same items and
+  has the same hash. So it works as a map key, a set member, and in
+  `distinct`, `frequencies` and `contains?`.
+- Another type with `IPersistentMap` or `IPersistentSet` cannot be compared
+  in Zig. `ops.equal` sets `ops.needs_deep` when it meets such an instance
+  and gives false. After the call of `=`, the VM sees the flag and calls
+  `%inst-equal-deep` with the same arguments, which compares the items with
+  the protocols. Only `=` does this. Map keys, set members, `distinct` and
+  `hash` take such an instance by identity, and it has no content hash.
 - `reduced?` looks at built-in maps only, because `contains?` on a sorted
   map compares the key with its keys.
 - A hooked builtin that is called with a sorted collection runs a core
