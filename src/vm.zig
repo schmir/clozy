@@ -1441,20 +1441,22 @@ fn errorValue(comptime name: []const u8) Value {
     return thrown;
 }
 
-/// The map or set with the items of an instance of a map type or a set type
-/// (ADR 0023). The printer, = and hash of the runtime call it, because they
-/// cannot call the methods of the type themselves. It runs the core function
-/// %inst-plain. The collector can run in the call. It reads the native stack
-/// then, for the objects that the runtime code that called holds in Zig
-/// variables (`heap.native_scan`).
+/// How many calls of callCore are active. A method of a type that prints or
+/// compares itself through the same method would use all of the native stack.
+var core_depth: u32 = 0;
+const max_core_depth = 200;
+
 /// Call the core function with this name, with the runtime waiting for it, as
 /// plainOfInstance does.
 fn callCore(name: []const u8, args: []const Value) Value {
     const vm = running orelse err.fatal("Unsupported: a type with a protocol of the runtime is used while no program runs");
     const f = globalByName(vm, name) orelse err.fatal("Damaged");
+    if (core_depth >= max_core_depth) err.fatal("Unsupported: the methods of a type call the runtime too deep");
+    core_depth += 1;
     heap.native_scan += 1;
     const r = callSync(vm, f, args);
     heap.native_scan -= 1;
+    core_depth -= 1;
     switch (r) {
         .value => |y| return y,
         .thrown => |t| err.throwValue(t),
@@ -1486,25 +1488,22 @@ fn hashInstanceValue(x: Value) u32 {
 }
 
 fn compareInstances(a: Value, b: Value) i64 {
-    const vm = running orelse err.fatal("Unsupported: a Comparable type is used while no program runs");
-    const f = globalByName(vm, "%inst-compare") orelse err.fatal("Damaged");
-    heap.native_scan += 1;
-    const r = callSync(vm, f, &.{ a, b });
-    heap.native_scan -= 1;
-    switch (r) {
-        .value => |y| {
-            if (val.isFixnum(y)) return std.math.sign(val.unfix(y));
-            if (val.isFloat(y)) {
-                const t = val.floatOf(y);
-                return if (t < 0) -1 else if (t > 0) 1 else 0;
-            }
-            err.fatal("TypeMismatch");
-        },
-        .thrown => |t| err.throwValue(t),
-        .waits => err.fatal("Unsupported: a Comparable type waits in a runtime function"),
+    const y = callCore("%inst-compare", &.{ a, b });
+    if (val.isFixnum(y)) return std.math.sign(val.unfix(y));
+    if (val.isFloat(y)) {
+        const t = val.floatOf(y);
+        if (std.math.isNan(t)) err.fatal("TypeMismatch");
+        return if (t < 0) -1 else if (t > 0) 1 else 0;
     }
+    err.fatal("TypeMismatch");
 }
 
+/// The map or set with the items of an instance of a map type or a set type
+/// (ADR 0023). The printer, = and hash of the runtime call it, because they
+/// cannot call the methods of the type themselves. It runs the core function
+/// %inst-plain. The collector can run in the call. It reads the native stack
+/// then, for the objects that the runtime code that called holds in Zig
+/// variables (`heap.native_scan`).
 fn plainOfInstance(x: Value) Value {
     const vm = running orelse err.fatal("Unsupported: a map or set type is used while no program runs");
     const f = globalByName(vm, "%inst-plain") orelse err.fatal("Damaged");

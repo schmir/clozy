@@ -138,6 +138,7 @@ and vectors that hold it. The first argument of compare decides.
   > (prn (try (compare a 5) (catch e (ex-message e))) (try (compare 5 a) (catch e (:error e))) (try (compare (->Ver 1 1) nil) (catch e (:error e))) (compare (reify Comparable (-compare [_ o] 0.5)) 1) (try (compare (reify Comparable (-compare [_ o] :x)) 1) (catch e (:error e))))
   > (prn (try (sort [a (reify Comparable (-compare [_ o] (throw (ex-info "boom" {}))))]) (catch e (ex-message e))))
   > (prn (max-key (fn [v] (.-minor v)) a b c) )
+  > (prn (try (compare (reify Comparable (-compare [_ o] ##NaN)) 1) (catch e (:error e))))
   > (prn :ok)
   > EOF
   $ clozy cmp.clj
@@ -147,6 +148,7 @@ and vectors that hold it. The first argument of compare decides.
   "TypeMismatch" :TypeMismatch 1 1 :TypeMismatch
   "boom"
   #<Ver>
+  :TypeMismatch
   :ok
 
 A type with IEquiv and IHash is equal and hashed by content, also as a map key, a
@@ -217,6 +219,10 @@ is used before the other protocols and before toString.
   > (set-gc-threshold 50000)
   > (dotimes [i 3000] (pr-str [(->Pt (str "k" i) i) (->Nm "z")]))
   > (prn (pr-str [(->Pt "end" 1)]))
+  > (deftype Loop [] IPrint (-print [this r] (str this)))
+  > (deftype Node [kids] IPrint (-print [_ r] (str "(" (apply str (map pr-str kids)) ")")))
+  > (defn nest [n] (if (zero? n) (->Node []) (->Node [(nest (dec n))])))
+  > (prn (try (pr-str (->Loop)) (catch e (:error e))) (try (pr-str (->Loop)) (catch e (:error e))) (count (pr-str (nest 150))))
   > EOF
   $ clozy print.clj
   #Pt["a" 2] [#Pt["a" 2] {:k #Pt["a" 2]}] #{#Pt["a" 2]} (#Pt["a" 2]) #{1}
@@ -232,6 +238,7 @@ is used before the other protocols and before toString.
   "once" "once" "[once once]" 4
   "abcdef" "ab" 6
   "[#Pt[\"end\" 1]]"
+  :Unsupported :Unsupported 302
 
 The printer has one rule, also inside collections. For str, print, println and
 format, an instance prints with IPrint, else with toString, else as #<Name>.
