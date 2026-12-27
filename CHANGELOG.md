@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- `=` compares collections that hold sorted maps and sets, or other map and
+  set types that implement the protocols, by content. Before, such an item
+  was equal only to itself.
 - clojure.test: add `test-var`, `test-vars`, `run-test-var` and
   `run-test-vars`. They take the function that `deftest` defines. `report`
   also gets `:begin-test-var` and `:end-test-var`.

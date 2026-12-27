@@ -57,11 +57,28 @@ fn isSequential(x: Value) bool {
     };
 }
 
+/// Set by `equal` when it meets an instance that is a map or a set (the type
+/// has IPersistentMap or IPersistentSet, ADR 0023). The Zig code cannot call
+/// the methods of the type, so the answer false is not reliable then. The VM
+/// asks the core function %inst-equal-deep after a call of `=`.
+pub var needs_deep: bool = false;
+
+/// The bits of IPersistentMap and IPersistentSet in the protocols of a type.
+const map_or_set_protocols: usize = (1 << 4) | (1 << 6);
+
+fn isMapOrSetInstance(x: Value) bool {
+    return v.kindOf(x) == v.Kind.instance and v.getNum(v.get(x, 0), 5) & map_or_set_protocols != 0;
+}
+
 pub fn equal(a: Value, b: Value) bool {
     if (a == b) return !(v.isFloat(a) and std.math.isNan(v.floatOf(a)));
     if (v.isFixnum(a) or v.isFixnum(b) or !v.isObject(a) or !v.isObject(b)) return false;
     const ka = v.kindOf(a);
     const kb = v.kindOf(b);
+    if (ka == v.Kind.instance or kb == v.Kind.instance) {
+        if (isMapOrSetInstance(a) or isMapOrSetInstance(b)) needs_deep = true;
+        return false;
+    }
     if (ka == v.Kind.string and kb == v.Kind.string) return std.mem.eql(u8, v.stringBytes(a), v.stringBytes(b));
     if (ka == v.Kind.float and kb == v.Kind.float) return v.floatOf(a) == v.floatOf(b);
     if (ka == v.Kind.map and kb == v.Kind.map) return equalMaps(a, b);

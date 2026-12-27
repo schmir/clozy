@@ -64,6 +64,23 @@ set has no assoc and no dissoc. update-vals keeps a sorted map sorted.
   $ clozy -e '(prn (update-vals (sorted-map :b 1 :a 2) inc) (sorted? (update-vals (sorted-map :a 1) inc)) (update-vals {:a 1} inc))'
   {:a 3, :b 2} true {:a 2}
 
+= also looks into collections that hold sorted collections.
+
+  $ cat > deep.clj <<'EOF'
+  > (def a (sorted-map :x 1 :y 2))
+  > (def b (sorted-map :y 2 :x 1))
+  > (def c (sorted-map :x 1))
+  > (prn (= {:k a} {:k b}) (= {:k a} {:k c}) (= [a] [b]) (= [a] [c]) (= (list a) [b]) (= [[a]] [[b]]))
+  > (prn (= {:k a} {:k {:x 1 :y 2}}) (= [a] [{:x 1 :y 2}]) (= [(sorted-set 1 2)] [#{1 2}]) (= [(sorted-set 1 2)] [#{1 3}]))
+  > (prn (= [a 1] [b 1] [a 1]) (not= [a] [b]) (= {:k a :z 1} {:k b :z 2}) (apply = [[a] [b]]))
+  > (prn (= [(sorted-map 1 2)] [(sorted-map :a 1)]) (= [1 2] [1 2]) (= {:a [1 2]} {:a [1 2]}))
+  > EOF
+  $ clozy deep.clj
+  true false true false true true
+  true true true false
+  true false false true
+  false true true
+
 A deftype that is not a sorted collection keeps its old behavior.
 
   $ clozy -e '(deftype T [a]) (prn (empty (T. 1)) (= (T. 1) (T. 1)))'

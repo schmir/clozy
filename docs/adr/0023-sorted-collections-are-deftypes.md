@@ -56,10 +56,14 @@ collection:
 - A protocol gives only the builtins of its row. A type that implements
   `Seqable` has no `count`, and a type with `IPersistentMap` needs
   `Seqable`, `Counted` and `ILookup` for `=` and for `keys`.
-- Inside another collection, `=` compares instances by identity.
-- Zig code that works on collections (`ops.equal`, the printer for nested
-  values, `hash`) does not know the types. A sorted collection inside a hash
-  map or set is equal only to itself, and it has no hash.
+- `=` of built-in collections that hold map or set instances: `ops.equal`
+  sets `ops.needs_deep` when it meets such an instance and gives false.
+  After the call of `=`, the VM sees the flag and calls `%inst-equal-deep`
+  with the same arguments, which compares the items with the protocols. The
+  builtin also runs when no instance is there, so there is no cost for them.
+- Other Zig code that compares or hashes values (`hash`, map keys, set
+  membership, `distinct`) does not know the types. An instance is equal only
+  to itself there, and it has no hash.
 - `reduced?` looks at built-in maps only, because `contains?` on a sorted
   map compares the key with its keys.
 - A hooked builtin that is called with a sorted collection runs a core

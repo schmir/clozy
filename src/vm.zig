@@ -26,6 +26,7 @@ const L = @import("rt/layout.zig");
 const memory = @import("rt/memory.zig");
 const heap = @import("rt/heap.zig");
 const builtins = @import("rt/builtins.zig");
+const ops = @import("rt/ops.zig");
 const sched = @import("rt/sched.zig");
 const err = @import("rt/err.zig");
 const seq = @import("rt/seq.zig");
@@ -590,6 +591,19 @@ pub fn op_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
             if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
         }
     }
+    if (h != 0 and h - 1 == equal_hook) {
+        // = of collections that hold instances of map or set types.
+        ops.needs_deep = false;
+        const r = builtins.table[id].f(offsetOf(fp + i.b - 1));
+        if (ops.needs_deep) {
+            ops.needs_deep = false;
+            if (globalByName(vm, "%inst-equal-deep")) |f| {
+                return hookCall(ip, fp, vm, f, (fp + i.b)[0..@as(usize, @intCast(i.x >> 16))]);
+            }
+        }
+        fp[i.a] = r;
+        return next(ip + 1, fp, vm);
+    }
     fp[i.a] = builtins.table[id].f(offsetOf(fp + i.b - 1));
     return next(ip + 1, fp, vm);
 }
@@ -673,6 +687,16 @@ fn slow_call_builtin(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (wantsHook(h, args)) {
             if (hookTarget(vm, h - 1)) |f| return hookCall(ip, fp, vm, f, args);
         }
+    }
+    if (h != 0 and h - 1 == equal_hook) {
+        ops.needs_deep = false;
+        const r = builtins.table[id].f(offsetOf(call.args - 1));
+        if (ops.needs_deep) {
+            ops.needs_deep = false;
+            if (globalByName(vm, "%inst-equal-deep")) |f| return hookCall(ip, fp, vm, f, call.args[0..call.n]);
+        }
+        fp[ip[0].a] = r;
+        return next(ip + 1, fp, vm);
     }
     fp[ip[0].a] = builtins.table[id].f(offsetOf(call.args - 1));
     return next(ip + 1, fp, vm);

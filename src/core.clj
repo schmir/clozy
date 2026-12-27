@@ -2022,6 +2022,42 @@
   (and (%coll-equal a b)
        (or (empty? more) (apply %inst-= b more))))
 
+; = for built-in collections that hold instances of map or set types. The
+; builtin = gives up when it meets such an instance, and the VM calls this
+; function with the same arguments. It compares the items one by one.
+(defn %inst-equal-deep [a b & more]
+  (and (%equal-deep a b)
+       (or (empty? more) (apply %inst-equal-deep b more))))
+
+(defn %equal-deep [a b]
+  (let [ka (%coll-kind-of a)
+        kb (%coll-kind-of b)]
+    (cond
+      (or ka kb)
+        (and (= ka kb)
+             (= (count a) (count b))
+             (try
+               (if (= ka :map)
+                 (every? (fn [e]
+                           (let [k (nth e 0)]
+                             (and (contains? b k) (%equal-deep (nth e 1) (get b k)))))
+                         (seq a))
+                 (every? (fn [e] (contains? b e)) (seq a)))
+               (catch e false)))
+      (and (or (vector? a) (seq? a)) (or (vector? b) (seq? b)))
+        (and (= (count a) (count b))
+             (loop [x (seq a)
+                    y (seq b)]
+               (cond
+                 (nil? x)
+                   true
+                 (%equal-deep (first x) (first y))
+                   (recur (next x) (next y))
+                 :else
+                   false)))
+      :else
+        (= a b))))
+
 ; A comparator may give a number, or a boolean as < does.
 (defn %sorted-comparator [cmp]
   (fn [a b]
