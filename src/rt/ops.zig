@@ -463,20 +463,13 @@ fn printQuoted(out: *Out, bytes: []const u8) void {
     out.put("\"");
 }
 
-var sink_dest: ?[*]u8 = null;
-var sink_len: usize = 0;
-var sink_cap: usize = 0;
+/// The text of the values that renderToString makes. A nested call (from the
+/// method of a type with IPrint) adds after the text of the outer call and then
+/// cuts back to where it started.
+var scratch: std.ArrayListUnmanaged(u8) = .empty;
 
-fn countSink(bytes: []const u8) void {
-    sink_len += bytes.len;
-}
-
-fn copySink(bytes: []const u8) void {
-    // The method of a type with IPrint runs in each of the two passes, and it
-    // can give another text the second time.
-    if (sink_len + bytes.len > sink_cap) @import("err.zig").fatal("Unsupported: the text of a value changed while it was printed");
-    @memcpy(sink_dest.?[sink_len..][0..bytes.len], bytes);
-    sink_len += bytes.len;
+fn scratchSink(bytes: []const u8) void {
+    scratch.appendSlice(std.heap.c_allocator, bytes) catch @import("err.zig").fatal("OutOfMemory");
 }
 
 fn renderInto(out: *Out, args: []const Value, readable: bool, sep: []const u8, skip_nil: bool) void {
@@ -491,25 +484,16 @@ fn renderInto(out: *Out, args: []const Value, readable: bool, sep: []const u8, s
 }
 
 /// The printed form of the values, with `sep` between them, as a new string.
-/// The text is made twice: the first time only to know its length.
+/// The text is made once, because the method of a type with IPrint can have a
+/// side effect or give another text each time.
 pub fn renderToString(args: []const Value, readable: bool, sep: []const u8, skip_nil: bool) Value {
-    // The method of a type with IPrint can print too, in the middle of this.
-    const saved = .{ sink_dest, sink_len, sink_cap };
-    defer {
-        sink_dest = saved[0];
-        sink_len = saved[1];
-        sink_cap = saved[2];
-    }
-    sink_len = 0;
-    var counter: Out = .{ .sink = countSink };
-    renderInto(&counter, args, readable, sep, skip_nil);
-    const total = sink_len;
+    const start = scratch.items.len;
+    var writer: Out = .{ .sink = scratchSink };
+    renderInto(&writer, args, readable, sep, skip_nil);
+    const total = scratch.items.len - start;
     const str = v.newObject(v.Kind.string, 1 + (total + 7) / 8);
     v.set(str, 0, total);
-    sink_dest = memory.ptr(@as(usize, @intCast(str)) + 16);
-    sink_cap = total;
-    sink_len = 0;
-    var writer: Out = .{ .sink = copySink };
-    renderInto(&writer, args, readable, sep, skip_nil);
+    @memcpy(memory.ptr(@as(usize, @intCast(str)) + 16)[0..total], scratch.items[start..]);
+    scratch.shrinkRetainingCapacity(start);
     return str;
 }

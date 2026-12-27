@@ -205,7 +205,12 @@ is used before the other protocols and before toString.
   > (prn (->Ts) (str (->Ts)) (pr-str (->Ts)))
   > (def n (atom 0))
   > (deftype Bad [] IPrint (-print [_ r] (apply str (repeat (swap! n inc) "x"))))
-  > (prn (try (pr-str (->Bad)) (catch e (ex-message e))))
+  > (prn (pr-str (->Bad)) (pr-str (->Bad)) (str [(->Bad) (->Bad)]))
+  > (def calls (atom 0))
+  > (deftype Once [] IPrint (-print [_ r] (swap! calls inc) "once"))
+  > (prn (pr-str (->Once)) (str (->Once)) (pr-str [(->Once) (->Once)]) @calls)
+  > (deftype Short [] IPrint (-print [_ r] (if (even? (swap! n inc)) "ab" "abcdef")))
+  > (prn (pr-str (->Short)) (pr-str (->Short)) (count (pr-str (->Short))))
   > (set-gc-threshold 50000)
   > (dotimes [i 3000] (pr-str [(->Pt (str "k" i) i) (->Nm "z")]))
   > (prn (pr-str [(->Pt "end" 1)]))
@@ -220,7 +225,9 @@ is used before the other protocols and before toString.
   "#Pt[a 2] z" "#Pt[a 2],z"
   both "both"
   print "print" "print"
-  "Unsupported: the text of a value changed while it was printed"
+  "x" "xx" "[xxx xxxx]"
+  "once" "once" "[once once]" 4
+  "abcdef" "ab" 6
   "[#Pt[\"end\" 1]]"
 
 The printer has one rule, also inside collections. For str, print, println and
