@@ -119,3 +119,32 @@ allocates.
   true
   821
   true
+
+A type with Comparable works with compare, sort, sort-by, the sorted collections
+and vectors that hold it. The first argument of compare decides.
+
+  $ cat > cmp.clj <<'EOF'
+  > (deftype Ver [major minor]
+  >   Comparable
+  >   (-compare [_ o] (let [c (compare major (.-major o))] (if (zero? c) (compare minor (.-minor o)) c)))
+  >   Object
+  >   (toString [_] (str major "." minor)))
+  > (def a (->Ver 1 2))
+  > (def b (->Ver 1 10))
+  > (def c (->Ver 2 0))
+  > (prn (compare a b) (compare c a) (compare a a) (str (first (sort [c a b]))) (map str (sort [c b a])) (map str (sort (fn [x y] (compare y x)) [a b c])))
+  > (prn (map str (sort-by identity [c a b])) (map str (sort-by (fn [v] [(.-major v) (.-minor v)]) [c a b])) (compare [a 1] [b 1]) (map str (sort [[c 1] [a 2]])) )
+  > (prn (map str (sorted-set a c b a)) (map str (keys (sorted-map c 1 a 2 b 3))) (str (first (sorted-set-by (fn [x y] (compare y x)) a b c))))
+  > (prn (try (compare a 5) (catch e (ex-message e))) (try (compare 5 a) (catch e (:error e))) (try (compare (->Ver 1 1) nil) (catch e (:error e))) (compare (reify Comparable (-compare [_ o] 0.5)) 1) (try (compare (reify Comparable (-compare [_ o] :x)) 1) (catch e (:error e))))
+  > (prn (try (sort [a (reify Comparable (-compare [_ o] (throw (ex-info "boom" {}))))]) (catch e (ex-message e))))
+  > (prn (max-key (fn [v] (.-minor v)) a b c) )
+  > (prn :ok)
+  > EOF
+  $ clozy cmp.clj
+  -1 1 0 "1.2" ("1.2" "1.10" "2.0") ("2.0" "1.10" "1.2")
+  ("1.2" "1.10" "2.0") ("1.2" "1.10" "2.0") -1 ("[#<Ver> 2]" "[#<Ver> 1]")
+  ("1.2" "1.10" "2.0") ("1.2" "1.10" "2.0") "2.0"
+  "TypeMismatch" :TypeMismatch 1 1 :TypeMismatch
+  "boom"
+  #<Ver>
+  :ok

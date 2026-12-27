@@ -93,6 +93,7 @@ pub const Protocol = struct {
     pub const set = 1 << 6;
     pub const indexed = 1 << 7;
     pub const deref = 1 << 8;
+    pub const comparable = 1 << 9;
     pub const tree = 1 << 20;
 };
 

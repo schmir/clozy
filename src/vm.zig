@@ -27,6 +27,7 @@ const memory = @import("rt/memory.zig");
 const heap = @import("rt/heap.zig");
 const builtins = @import("rt/builtins.zig");
 const ops = @import("rt/ops.zig");
+const strfns = @import("rt/strfns.zig");
 const sched = @import("rt/sched.zig");
 const err = @import("rt/err.zig");
 const seq = @import("rt/seq.zig");
@@ -1370,6 +1371,7 @@ pub fn runMain(vm: *Vm, idx: usize, arg: Value) Outcome {
             const saved_running = running;
             running = vm;
             ops.plain_hook = &plainOfInstance;
+            strfns.compare_hook = &compareInstances;
             const outer = heap.native_hi == 0;
             if (outer) heap.native_hi = @intFromPtr(&run) + @sizeOf(Run);
             const threw = clozy_native_call(runInvoke, &run, &result) != 0;
@@ -1421,6 +1423,26 @@ fn errorValue(comptime name: []const u8) Value {
 /// %inst-plain. The collector can run in the call. It reads the native stack
 /// then, for the objects that the runtime code that called holds in Zig
 /// variables (`heap.native_scan`).
+fn compareInstances(a: Value, b: Value) i64 {
+    const vm = running orelse err.fatal("Unsupported: a Comparable type is used while no program runs");
+    const f = globalByName(vm, "%inst-compare") orelse err.fatal("Damaged");
+    heap.native_scan += 1;
+    const r = callSync(vm, f, &.{ a, b });
+    heap.native_scan -= 1;
+    switch (r) {
+        .value => |y| {
+            if (val.isFixnum(y)) return std.math.sign(val.unfix(y));
+            if (val.isFloat(y)) {
+                const t = val.floatOf(y);
+                return if (t < 0) -1 else if (t > 0) 1 else 0;
+            }
+            err.fatal("TypeMismatch");
+        },
+        .thrown => |t| err.throwValue(t),
+        .waits => err.fatal("Unsupported: a Comparable type waits in a runtime function"),
+    }
+}
+
 fn plainOfInstance(x: Value) Value {
     const vm = running orelse err.fatal("Unsupported: a map or set type is used while no program runs");
     const f = globalByName(vm, "%inst-plain") orelse err.fatal("Damaged");
@@ -1440,6 +1462,7 @@ fn plainOfInstance(x: Value) Value {
 /// The compiler calls macros so, also while a program runs (load-file).
 pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     ops.plain_hook = &plainOfInstance;
+    strfns.compare_hook = &compareInstances;
     const base: [*]Value = blk: {
         if (running) |r| {
             const p = protoOf(r, r.cur_ip) orelse break :blk r.cur_fp + 256;

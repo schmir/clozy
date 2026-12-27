@@ -267,7 +267,7 @@ these protocols. The builtins in the last column then work on the type.
 | `IPersistentCollection` | `-conj -empty`          | `conj empty`                                                    |
 | `IPersistentSet`        | `-disjoin`              | `set? disj =`                                                   |
 | `Indexed`               | `-nth`                  | `nth`                                                           |
-| `IDeref`                | `-deref`                | `deref`                                                         |
+| \1                      | `Comparable`            | `-compare`                                                      | `compare`, and so `sort`, `sort-by`, sorted collections |
 
 `-seq` gives a seq, or `nil` when there is no item. `empty?` uses `-count`
 for a type that has `Counted`, and `-seq` for any other `Seqable` type.

@@ -2007,6 +2007,12 @@
 (defprotocol IDeref
   (-deref [x]))
 
+; compare of two values calls -compare of the first one, which gives a number
+; below, equal to or above 0. The sort functions and the sorted collections use
+; compare, so they take the type too.
+(defprotocol Comparable
+  (-compare [x y]))
+
 ; A marker for a type whose instances have an order, like a list or a vector.
 ; It has no methods and no bit: only sequential? reads it.
 (defprotocol Sequential)
@@ -2026,10 +2032,11 @@
 ; The list P in src/vm.zig has the same order.
 (def %flagged
   [Seqable Counted ILookup Associative IPersistentMap IPersistentCollection IPersistentSet Indexed
-   IDeref])
+   IDeref Comparable])
 
 ; count uses -count when the type has Counted, and counts the items of -seq
 ; otherwise.
+(defn %inst-compare [a b] (-compare a b))
 (defn %inst-count [x]
   (if (%has-protocol? Counted x)
     (-count x)

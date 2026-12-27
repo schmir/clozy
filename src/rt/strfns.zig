@@ -5,6 +5,7 @@ const v = @import("val.zig");
 const vec = @import("vec.zig");
 const seq = @import("seq.zig");
 const ops = @import("ops.zig");
+const L = @import("layout.zig");
 const err = @import("err.zig");
 const utf8 = @import("utf8.zig");
 const memory = @import("memory.zig");
@@ -479,7 +480,13 @@ fn orderToInt(o: std.math.Order) i64 {
     };
 }
 
-/// -1, 0 or 1 for nil, booleans, numbers, strings, keywords, symbols or vectors.
+/// Compares two instances for `compare` when the type of the first has the
+/// protocol Comparable (ADR 0023). The VM sets it. The Zig code cannot call the
+/// method of the type, so it asks the VM, which calls program code.
+pub var compare_hook: ?*const fn (Value, Value) i64 = null;
+
+/// -1, 0 or 1 for nil, booleans, numbers, strings, keywords, symbols or vectors,
+/// and for an instance of a type with Comparable.
 pub fn compare(a: Value, b: Value) i64 {
     if (a == nil) return if (b == nil) 0 else -1;
     if (b == nil) return 1;
@@ -491,6 +498,10 @@ pub fn compare(a: Value, b: Value) i64 {
         const x = if (v.isFixnum(a)) @as(f64, @floatFromInt(v.unfix(a))) else v.floatOf(a);
         const y = if (v.isFixnum(b)) @as(f64, @floatFromInt(v.unfix(b))) else v.floatOf(b);
         return if (x < y) -1 else if (x > y) 1 else 0;
+    }
+    if (v.isObject(a) and v.kindOf(a) == v.Kind.instance and v.getNum(v.get(a, 0), 5) & L.Protocol.comparable != 0) {
+        const f = compare_hook orelse fatal("Unsupported: a Comparable type is used while no program runs");
+        return f(a, b);
     }
     if (!v.isObject(a) or !v.isObject(b)) fatal("TypeMismatch");
     const ka = v.kindOf(a);

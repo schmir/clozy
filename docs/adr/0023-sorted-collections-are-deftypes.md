@@ -28,11 +28,12 @@ collection:
   | `IPersistentCollection` | `-conj -empty`          | `conj empty`                                    |
   | `IPersistentSet`        | `-disjoin`              | `set? disj =`                                   |
   | `Indexed`               | `-nth`                  | `nth`                                           |
-  | `IDeref`                | `-deref`                | `deref`                                         |
 
-  `extend` and `reify` record the protocols of a type as bits in word 5 of
-  the type descriptor (`%flag-type!`), in the order of `%flagged` in
-  `src/core.clj`. The VM tests a bit without a lookup.
+\1 | `Comparable` | `-compare` | `compare` and what uses it |
+
+`extend` and `reify` record the protocols of a type as bits in word 5 of the
+type descriptor (`%flag-type!`), in the order of `%flagged` in
+`src/core.clj`. The VM tests a bit without a lookup.
 
 - `src/vm.zig` has a list of builtins (`hooked`), each with the protocols
   that can take it over. When the first argument of a call (for `=` any

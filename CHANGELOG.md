@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add the protocol `Comparable` with the method `-compare`. `compare` of a
+  type that implements it calls the method, so `sort`, `sort-by` and the
+  sorted collections take the type. The first argument of `compare` decides.
 - Add the protocol `Reversible` with the method `-rseq`. `rseq` and
   `reversible?` work with a type that implements it. `reversible?` is now
   true for the sorted collections.
