@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+## 0.1.0-rc2 - 2026-12-28
+
 - clozy.process: add `start` and `collect`, the two steps of `capture`.
   `start` gives the pid before the program ends, so a caller can pass a
   signal on to it.
