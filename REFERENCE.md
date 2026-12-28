@@ -823,6 +823,11 @@ Without `:help` and `:error-fn`, an error raises `ex-info`.
   128 plus the signal number when a signal ended the program. Options:
   `:env` (the whole environment), `:cwd`, `:in` (`nil`, `:inherit` or a
   string), `:out` and `:err` (`:pipe`, `:inherit` or `:null`).
+- `(start args opts?)` starts the program and gives `{:pid n}` at once, plus
+  `:in`, `:out` and `:err` for each pipe. `(collect child opts?)` waits for
+  that child and gives what `capture` gives. Give `collect` the same `opts`.
+  `(capture args opts)` is `(collect (start args opts) opts)`. Use the two
+  steps to know the pid while the program runs.
 - `(run args opts?)` runs with the streams of this program and gives the
   status. The options of `capture` replace the defaults.
 - `(kill pid sig)` sends a signal number. A negative pid is a process group.

@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- clozy.process: add `start` and `collect`, the two steps of `capture`.
+  `start` gives the pid before the program ends, so a caller can pass a
+  signal on to it.
 - Add the protocol `IFn` with the method `-invoke` (0 to 4 arguments). An
   instance of a type that implements it can be called as a function, and
   `ifn?` is true for it. It takes priority over `ILookup`.

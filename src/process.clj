@@ -42,6 +42,36 @@
         (do (sleep delay) (recur (min 20 (* 2 delay))))
         status))))
 
+(defn start
+  "Start the program `args` and return at once with {:pid ...}, plus :in,
+  :out and :err for each pipe (see os/spawn). `opts` is the map of capture.
+  A :in text makes :in a pipe, which collect fills. Give the child to collect
+  to read it to the end. Raise an error when the program cannot start."
+  ([args] (start args nil))
+  ([args opts]
+   (os/spawn args (if (string? (:in opts)) (assoc opts :in :pipe) opts))))
+
+(defn collect
+  "Wait for the child that start gave and return {:status :out :err} as
+  capture does. `opts` is the map that start had. Close the pipes at the end,
+  also when an error ends the wait."
+  ([child] (collect child nil))
+  ([child opts]
+   (let [input (:in opts)
+         text? (string? input)
+         out-chan (chan 1)
+         err-chan (chan 1)]
+     (try
+       (when text? (spawn (fn [] (feed (:in child) input))))
+       (spawn (fn [] (put! out-chan (when (:out child) (drain (:out child))))))
+       (spawn (fn [] (put! err-chan (when (:err child) (drain (:err child))))))
+       (let [out (take! out-chan)
+             err (take! err-chan)]
+         {:status (wait-exit (:pid child)) :out out :err err})
+       (finally
+        (when (:out child) (os/close-fd (:out child)))
+        (when (:err child) (os/close-fd (:err child))))))))
+
 (defn capture
   "Run `args`, a vector of strings with the program first, to completion.
   Return {:status :out :err}: the exit code (128 plus the signal number when
@@ -61,24 +91,10 @@
           dropped, and nil in the result.
 
   Both outputs are read while the program runs, so one that writes more than
-  a pipe holds does not block."
+  a pipe holds does not block. To get the pid before the program ends, call
+  start and then collect."
   ([args] (capture args nil))
-  ([args opts]
-   (let [input (:in opts)
-         text? (string? input)
-         child (os/spawn args (if text? (assoc opts :in :pipe) opts))
-         out-chan (chan 1)
-         err-chan (chan 1)]
-     (try
-       (when text? (spawn (fn [] (feed (:in child) input))))
-       (spawn (fn [] (put! out-chan (when (:out child) (drain (:out child))))))
-       (spawn (fn [] (put! err-chan (when (:err child) (drain (:err child))))))
-       (let [out (take! out-chan)
-             err (take! err-chan)]
-         {:status (wait-exit (:pid child)) :out out :err err})
-       (finally
-        (when (:out child) (os/close-fd (:out child)))
-        (when (:err child) (os/close-fd (:err child))))))))
+  ([args opts] (collect (start args opts) opts)))
 
 (defn run
   "Run `args` with the input, output and error of this program, wait for it,

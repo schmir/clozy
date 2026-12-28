@@ -56,3 +56,18 @@ A program gets text as input, and its output can stay out of the result.
   {:status 0, :out nil, :err nil}
   4
   0
+
+The two steps of capture give the pid while the program runs.
+
+  $ cat > test.clj <<'EOF'
+  > (ns user (:require [clozy.process :as p]))
+  > (def env {"PATH" "/bin:/usr/bin"})
+  > (def opts {:env env :in "hi\n"})
+  > (def child (p/start ["sh" "-c" "read l; echo got:$l"] opts))
+  > (println (pos? (:pid child)))
+  > (println (p/collect child opts))
+  > EOF
+  $ clozy run test.clj
+  true
+  {:status 0, :out got:hi
+  , :err }
