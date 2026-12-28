@@ -2168,6 +2168,9 @@
 (defn %inst-hash [x] (-hash x))
 (defn %inst-print [x readable] (-print x readable))
 (defn %inst-tostring [x] (str x))
+; The REPL prints a result with this, so that the methods of an instance run in
+; the VM.
+(defn %repl-print [x] (pr-str x))
 ; count uses -count when the type has Counted, and counts the items of -seq
 ; otherwise.
 (defn %inst-count [x]

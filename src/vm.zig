@@ -1522,6 +1522,12 @@ fn plainOfInstance(x: Value) Value {
 /// above its frames (or at the start of the main stack when nothing runs).
 /// The scheduler does not see it: the call cannot wait (it gives .waits).
 /// The compiler calls macros so, also while a program runs (load-file).
+/// Call the global function with this name, as callSync does.
+pub fn callGlobal(vm: *Vm, name: []const u8, args: []const Value) Outcome {
+    const f = globalByName(vm, name) orelse return .{ .thrown = errorValue("Damaged") };
+    return callSync(vm, f, args);
+}
+
 pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     ops.plain_hook = &plainOfInstance;
     strfns.compare_hook = &compareInstances;

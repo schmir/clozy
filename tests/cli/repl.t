@@ -248,3 +248,20 @@ also when a macro of the library ran before the error.
   compile error: lib/bad2.clj:6:1: BadForm
   nil
   :good
+
+The REPL prints a value with a print method of its own, such as a lazy
+sequence, in the VM. An error in the method is an uncaught error, and the
+session goes on.
+
+  $ clozy <<'EOF'
+  > (range)
+  > [(take 2 (range)) (cons 1 (range))]
+  > (deftype B [] IPrint (-print [_ r] (throw (ex-info "x" {}))))
+  > (->B)
+  > :next
+  > EOF
+  (...)
+  [(0 1) (1 ...)]
+  #<type B>
+  error: x
+  :next

@@ -166,7 +166,7 @@ pub const Session = struct {
         s.machine.vm.globals[s.slot_3] = s.machine.vm.globals[s.slot_2];
         s.machine.vm.globals[s.slot_2] = s.machine.vm.globals[s.slot_1];
         s.machine.vm.globals[s.slot_1] = value;
-        if (!(s.quiet_nil and value == vm.nil)) printValue(value);
+        if (!(s.quiet_nil and value == vm.nil)) printValue(s, value);
         return true;
     }
 };
@@ -250,15 +250,17 @@ fn readLine(gpa: std.mem.Allocator, out: *std.ArrayList(u8)) !bool {
     }
 }
 
-fn stdoutSink(bytes: []const u8) void {
-    writeOut(bytes);
-}
-
-fn printValue(v: vm.Value) void {
-    var out: ops.Out = .{ .sink = stdoutSink };
-    ops.print(&out, v, true);
-    out.put("\n");
-    out.flush();
+/// Print a result as pr-str does. The call runs in the VM, because a type with
+/// a print method of its own (a lazy sequence, for one) needs it.
+fn printValue(s: *Session, v: vm.Value) void {
+    switch (vm.callGlobal(&s.machine.vm, "%repl-print", &.{v})) {
+        .value => |text| {
+            writeOut(rt_val.stringBytes(text));
+            writeOut("\n");
+        },
+        .thrown => |x| printUncaught(x),
+        .waits => writeErr("error: thread blocked\n"),
+    }
 }
 
 fn printUncaught(x: vm.Value) void {
