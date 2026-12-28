@@ -12,8 +12,8 @@ depend on the JVM or would significantly enlarge the runtime:
   linear in string length. An invalid UTF-8 byte is treated as a character
   of its own. Case mapping covers Latin, Greek, Cyrillic, and Armenian using
   compact rules rather than full Unicode tables (`src/rt/utf8.zig`).
-- **No lazy sequences** (ADR 0009) and **no big numbers or ratios** (ADR
-  0002).
+- **Lazy sequences only for infinite sources** (ADR 0025) and **no big
+  numbers or ratios** (ADR 0002).
 - **No vars, no `*ns*`, and no runtime metadata.** Metadata is parsed and
   discarded (except mutable field hints on `deftype`, ADR 0017).
 - **The empty list `()` is a singleton object.** It is not `nil`, it is

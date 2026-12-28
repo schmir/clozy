@@ -501,6 +501,7 @@ const Hook = struct { name: []const u8, mask: u32 };
 const hooked = [_]Hook{
     .{ .name = "map?", .mask = P.map },
     .{ .name = "set?", .mask = P.set },
+    .{ .name = "seq?", .mask = P.seqable },
     .{ .name = "seq", .mask = P.seqable },
     .{ .name = "first", .mask = P.seqable },
     .{ .name = "rest", .mask = P.seqable },

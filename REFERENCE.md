@@ -315,11 +315,18 @@ the printer, also inside collections. `readable` is true for `pr-str` and
 use `-print`, else `#<Name>`.
 
 **Sequences:**
-`seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`
+`seq map mapv filter filterv remove keep keep-indexed map-indexed mapcat reduce reductions into concat range repeat repeatedly iterate cycle lazy-seq replicate take drop take-while drop-while take-last drop-last take-nth butlast reverse sort sort-by distinct dedupe flatten interpose interleave partition partition-all partition-by split-at split-with replace tree-seq max-key min-key index-of sequence doall dorun run!`
 
-Sequence functions are eager. They return a list. There are no lazy
-sequences, so `(range)` and `(repeat x)` with no limit do not end. Give a
-count: `(repeat 64 :x)`.
+Sequence functions are eager. They return a list. A lazy sequence exists
+only for an infinite source: `(range)`, `(repeat x)`, `(repeatedly f)`,
+`(iterate f x)`, `(cycle coll)` and `(lazy-seq body...)`. A function that
+reads a lazy sequence gives a lazy sequence (`map`, `filter`, `concat`,
+`partition`, `reductions`, and the others that are not finite), except
+`take` and `take-while`, which give a list. `(take 5 (map inc (range)))` is
+`(1 2 3 4 5)`. `count`, `vec`, `last` and `sort` do not end on an infinite
+sequence. The printer shows only the items that are already made:
+`(prn (range))` prints `(...)`. `seq?` and `list?` are true for a lazy
+sequence. `for` is lazy when a collection is lazy. ADR 0025.
 
 **Transducers:**
 `transduce completing cat reduced reduced? unreduced ensure-reduced`. `map`,
@@ -956,9 +963,10 @@ front of the file. The file can use them, and they are not in the result.
 
 ## Differences from Clojure
 
-- No lazy sequences. No character type, run-time metadata (the reader only
-  keeps `:volatile-mutable` and `:unsynchronized-mutable` in `deftype` field
-  vectors), vars, `binding` or Java interop. `(= \a "a")` is true.
+- Lazy sequences only for infinite sources (ADR 0025). No character type,
+  run-time metadata (the reader only keeps `:volatile-mutable` and
+  `:unsynchronized-mutable` in `deftype` field vectors), vars, `binding` or
+  Java interop. `(= \a "a")` is true.
 - Integers are 63 bits. An overflow is an error. There are no big integers,
   big decimals or ratios. `/` of two integers that do not divide gives a
   float. The literals `1N`, `1.5M` and `1/2` read as integers and floats.

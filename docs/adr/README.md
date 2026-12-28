@@ -30,3 +30,4 @@ follows from it. For a system overview, see
 | [0022](0022-regular-expressions-with-a-linear-time-engine.md)   | Regular expressions use a linear-time engine from a library    |
 | [0023](0023-sorted-collections-are-deftypes.md)                 | Deftypes can be sequences, and sorted collections are deftypes |
 | [0024](0024-records-are-deftypes-with-an-extension-map.md)      | Records are deftypes with an extension map                     |
+| [0025](0025-lazy-sequences-only-for-infinite-sources.md)        | Lazy sequences only for infinite sources                       |

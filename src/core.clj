@@ -5,13 +5,24 @@
 ; THIRD-PARTY-NOTICES.md for the license text.
 ;
 ; Sequence functions are eager. They read any seqable value and return a
-; list, or the empty list. There are no lazy sequences yet, so `range`
-; builds all of its elements.
+; list, or the empty list. A lazy sequence (ADR 0025) exists only for an
+; infinite source: (range), (repeat x), (repeatedly f), iterate, cycle and
+; lazy-seq. A function that gets a lazy sequence gives a lazy sequence, unless
+; its result is finite (take, take-while).
 
 (defn inc [x] (+ x 1))
 (defn dec [x] (- x 1))
 (defn identity [x] x)
 (defn nil? [x] (= x nil))
+
+; (lazy-seq body...) is a sequence that runs body at the first read. The body
+; gives a seq, nil, or another lazy sequence. It runs once.
+(defmacro lazy-seq [& body] `(%make-lazy (fn [] ~@body)))
+
+; The types of the lazy sequences (Cell and LazySeq, set below). Macros run
+; before these types exist, so a check at that time says no.
+(def %lazy-types (atom #{}))
+(defn %lazy? [x] (contains? (deref %lazy-types) (type x)))
 
 (defn second [coll] (first (next coll)))
 
@@ -103,17 +114,21 @@
   ([f coll]
    (if (vector? coll)
      (seq-or-empty (%mapv1 f coll))
-     (loop [s (seq coll)
-            acc []]
-       (if s
-         (recur (next s) (conj acc (f (first s))))
-         (seq-or-empty acc)))))
+     (if (%lazy? coll)
+       (%lazy-sequence (map f) coll)
+       (loop [s (seq coll)
+              acc []]
+         (if s
+           (recur (next s) (conj acc (f (first s))))
+           (seq-or-empty acc))))))
   ([f c1 c2 & more]
-   (loop [ss (cons (seq c1) (cons (seq c2) (map seq more)))
-          acc []]
-     (if (every? identity ss)
-       (recur (map next ss) (conj acc (apply f (map first ss))))
-       (seq-or-empty acc)))))
+   (if (every? %lazy? (cons c1 (cons c2 more)))
+     (%lazy-map-n f (cons c1 (cons c2 more)))
+     (loop [ss (cons (seq c1) (cons (seq c2) (map seq more)))
+            acc []]
+       (if (every? identity ss)
+         (recur (map next ss) (conj acc (apply f (map first ss))))
+         (seq-or-empty acc))))))
 
 (defn filter
   ([pred]
@@ -125,11 +140,13 @@
   ([pred coll]
    (if (vector? coll)
      (seq-or-empty (%filterv1 pred coll))
-     (loop [s (seq coll)
-            acc []]
-       (if s
-         (recur (next s) (if (pred (first s)) (conj acc (first s)) acc))
-         (seq-or-empty acc))))))
+     (if (%lazy? coll)
+       (%lazy-sequence (filter pred) coll)
+       (loop [s (seq coll)
+              acc []]
+         (if s
+           (recur (next s) (if (pred (first s)) (conj acc (first s)) acc))
+           (seq-or-empty acc)))))))
 
 (defn take
   ([n]
@@ -148,7 +165,8 @@
           s (seq coll)
           acc []]
      (if (if s (< i n) false)
-       (recur (+ i 1) (next s) (conj acc (first s)))
+       (let [acc (conj acc (first s))]
+         (if (< (+ i 1) n) (recur (+ i 1) (next s) acc) (seq-or-empty acc)))
        (seq-or-empty acc)))))
 
 (defn drop
@@ -170,17 +188,20 @@
        (if s s ())))))
 
 ; (range end), (range start end) or (range start end step).
-(defn range [a & more]
-  (let [start (if (seq more) a 0)
-        end (if (seq more) (first more) a)
-        step (if (next more) (second more) 1)]
-    (if (== step 0)
-      (if (== start end) () (throw (ex-info "range needs a step that is not 0" {})))
-      (loop [i start
-             acc []]
-        (if (if (< 0 step) (< i end) (< end i))
-          (recur (+ i step) (conj acc i))
-          (seq-or-empty acc))))))
+; (range) counts up from 0 with no end, and is lazy.
+(defn range
+  ([] (%lazy-range 0 1))
+  ([a & more]
+   (let [start (if (seq more) a 0)
+         end (if (seq more) (first more) a)
+         step (if (next more) (second more) 1)]
+     (if (== step 0)
+       (if (== start end) () (throw (ex-info "range needs a step that is not 0" {})))
+       (loop [i start
+              acc []]
+         (if (if (< 0 step) (< i end) (< end i))
+           (recur (+ i step) (conj acc i))
+           (seq-or-empty acc)))))))
 
 (defn completing
   ([f] (completing f identity))
@@ -211,7 +232,9 @@
   ([to xform from] (transduce xform conj to from)))
 
 (defn concat [& colls]
-  (seq-or-empty (reduce (fn [acc c] (into acc c)) [] colls)))
+  (if (some %lazy? colls)
+    (%lazy-concat colls)
+    (seq-or-empty (reduce (fn [acc c] (into acc c)) [] colls))))
 
 (defn some [pred coll]
   (if (vector? coll)
@@ -242,7 +265,8 @@
 (defn sequence
   ([] ())
   ([coll] (if (seq coll) (seq coll) ()))
-  ([xform coll] (seq-or-empty (into [] xform coll)))
+  ([xform coll]
+   (if (%lazy? coll) (%lazy-sequence xform coll) (seq-or-empty (into [] xform coll))))
   ([xform c1 c2 & colls]
    (let [xf (xform conj)]
      (seq-or-empty
@@ -301,7 +325,9 @@
 
 ; The seq of an instance of a type with Seqable. Any other value stays.
 (defn %as-seq [x]
-  (if (%has-protocol? Seqable x) (seq x) x))
+  (if (%has-protocol? Seqable x)
+    (if (%lazy? x) (seq (%lazy-vec x)) (seq x))
+    x))
 
 (defn string/join
   ([coll]
@@ -484,13 +510,63 @@
     `(do ~@body nil)))
 
 ; (for [pattern coll ...] expr) is the seq of expr for each combination. It
-; takes the same bindings as doseq.
+; takes the same bindings as doseq. It is lazy when a coll is lazy (ADR 0025).
+; Each element of the first coll gives a vector (or seq) of results, and
+; %for-flatten joins them. A failed :while gives %for-stop, which ends the
+; walk over the coll.
+(def %for-stop (atom nil))
+
+(defn %for-bodies-while [f coll]
+  (if (%lazy? coll)
+    (lazy-seq
+     (let [s (seq coll)]
+       (when s
+         (let [r (f (first s))]
+           (if (identical? r %for-stop) nil (cons r (%for-bodies-while f (rest s))))))))
+    (loop [s (seq coll)
+           acc []]
+      (if s
+        (let [r (f (first s))]
+          (if (identical? r %for-stop) (seq-or-empty acc) (recur (next s) (conj acc r))))
+        (seq-or-empty acc)))))
+
+(defn %for-flatten [bodies]
+  (if (or (%lazy? bodies) (some %lazy? bodies))
+    (%lazy-concat bodies)
+    (seq-or-empty (reduce (fn [acc c] (into acc c)) [] bodies))))
+
 (defmacro for [bindings expr]
-  (if (and (= (count bindings) 2) (not (keyword? (first bindings))))
-    `(map (fn [~(first bindings)] ~expr) ~(second bindings))
-    `(let [out# (atom [])]
-       (doseq ~bindings (swap! out# conj ~expr))
-       (seq-or-empty (deref out#)))))
+  (let [b (first bindings)
+        coll (second bindings)
+        split (loop [rest-bs (nthnext bindings 2)
+                     mods []]
+                (if (and rest-bs
+                         (or (= (first rest-bs) :when)
+                             (= (first rest-bs) :let)
+                             (= (first rest-bs) :while)))
+                  (recur (nthnext rest-bs 2) (conj mods [(first rest-bs) (second rest-bs)]))
+                  [mods (vec rest-bs)]))
+        mods (first split)
+        more (second split)]
+    (if (and (empty? mods) (empty? more))
+      `(map (fn [~b] ~expr) ~coll)
+      (let [body (if (seq more) `(for ~more ~expr) `[~expr])
+            step (reduce (fn [acc mod]
+                           (let [k (first mod)
+                                 v (second mod)]
+                             (cond
+                               (= k :let)
+                                 `(let ~v ~acc)
+                               (= k :when)
+                                 `(if ~v ~acc [])
+                               (= k :while)
+                                 `(if ~v ~acc %for-stop))))
+                         body
+                         (reverse mods))
+            while? (some (fn [m] (= (first m) :while)) mods)]
+        `(%for-flatten ~(if while?
+                          `(%for-bodies-while (fn [~b] ~step) ~coll)
+                          `(map (fn [~b] ~step) ~coll)))))))
 
 (defmacro comment [& body] nil)
 
@@ -656,9 +732,11 @@
 (defn not-any? [pred coll] (not (some pred coll)))
 (defn not-every? [pred coll] (not (every? pred coll)))
 (defn butlast [coll] (let [v (vec coll)] (not-empty (take (- (count v) 1) v))))
-(defn repeat [n x]
-  (let [n (int n)]
-    (seq-or-empty (loop [i 0 acc []] (if (< i n) (recur (+ i 1) (conj acc x)) acc)))))
+(defn repeat
+  ([x] (lazy-seq (cons x (repeat x))))
+  ([n x]
+   (let [n (int n)]
+     (seq-or-empty (loop [i 0 acc []] (if (< i n) (recur (+ i 1) (conj acc x)) acc))))))
 (defn interpose
   ([sep]
    (fn [rf]
@@ -695,7 +773,7 @@
        ([] (rf))
        ([result] (rf result))
        ([result input] (if (pred input) (rf result input) (reduced result))))))
-  ([pred coll] (sequence (take-while pred) coll)))
+  ([pred coll] (seq-or-empty (into [] (take-while pred) coll))))
 (defn drop-while
   ([pred]
    (fn [rf]
@@ -711,21 +789,25 @@
 (defn partition
   ([n coll] (partition n n coll))
   ([n step coll]
-   (seq-or-empty (loop [s (seq coll)
-                        acc []]
-                   (if s
-                     (let [chunk (vec (take n s))]
-                       (if (= (count chunk) n) (recur (nthnext s step) (conj acc chunk)) acc))
-                     acc))))
+   (if (%lazy? coll)
+     (%lazy-partition n step coll)
+     (seq-or-empty (loop [s (seq coll)
+                          acc []]
+                     (if s
+                       (let [chunk (vec (take n s))]
+                         (if (= (count chunk) n) (recur (nthnext s step) (conj acc chunk)) acc))
+                       acc)))))
   ([n step pad coll]
-   (seq-or-empty (loop [s (seq coll)
-                        acc []]
-                   (if s
-                     (let [chunk (vec (take n s))]
-                       (if (= (count chunk) n)
-                         (recur (nthnext s step) (conj acc chunk))
-                         (conj acc (vec (take n (concat chunk pad))))))
-                     acc)))))
+   (if (%lazy? coll)
+     (%lazy-partition n step coll)
+     (seq-or-empty (loop [s (seq coll)
+                          acc []]
+                     (if s
+                       (let [chunk (vec (take n s))]
+                         (if (= (count chunk) n)
+                           (recur (nthnext s step) (conj acc chunk))
+                           (conj acc (vec (take n (concat chunk pad))))))
+                       acc))))))
 (defn partition-all
   ([n]
    (fn [rf]
@@ -1003,9 +1085,11 @@
          ([result input]
           (let [i (swap! iv inc)] (if (zero? (rem i n)) (rf result input) result)))))))
   ([n coll]
-   (seq-or-empty (loop [s (seq coll)
-                        acc []]
-                   (if s (recur (nthnext s n) (conj acc (first s))) acc)))))
+   (if (%lazy? coll)
+     (sequence (take-nth n) coll)
+     (seq-or-empty (loop [s (seq coll)
+                          acc []]
+                     (if s (recur (nthnext s n) (conj acc (first s))) acc))))))
 (defn split-at [n coll] [(take n coll) (drop n coll)])
 (defn split-with [pred coll] [(take-while pred coll) (drop-while pred coll)])
 
@@ -1075,18 +1159,35 @@
   ([] ())
   ([c1] (seq-or-empty (vec c1)))
   ([c1 c2 & more]
-   (loop [ss (cons (seq c1) (cons (seq c2) (map seq more)))
-          acc []]
-     (if (every? identity ss)
-       (recur (map next ss) (into acc (map first ss)))
-       (seq-or-empty acc)))))
+   (if (every? %lazy? (cons c1 (cons c2 more)))
+     (%lazy-interleave (cons c1 (cons c2 more)))
+     (loop [ss (cons (seq c1) (cons (seq c2) (map seq more)))
+            acc []]
+       (if (every? identity ss)
+         (recur (map next ss) (into acc (map first ss)))
+         (seq-or-empty acc))))))
 
 (defn replace
   ([smap] (map (fn [x] (if (contains? smap x) (get smap x) x))))
   ([smap coll] (map (fn [x] (if (contains? smap x) (get smap x) x)) coll)))
 (defn replicate [n x] (repeat n x))
-(defn repeatedly [n f]
-  (seq-or-empty (loop [i 0 acc []] (if (< i n) (recur (+ i 1) (conj acc (f))) acc))))
+(defn repeatedly
+  ([f] (lazy-seq (cons (f) (repeatedly f))))
+  ([n f]
+   (seq-or-empty (loop [i 0 acc []] (if (< i n) (recur (+ i 1) (conj acc (f))) acc)))))
+
+; (iterate f x) is x, (f x), (f (f x)), ... with no end.
+(defn iterate [f x] (lazy-seq (cons x (iterate f (f x)))))
+
+; (cycle coll) repeats the items of coll with no end.
+(defn cycle [coll]
+  (lazy-seq (let [s (seq coll)] (when s (%lazy-cycle s s)))))
+; orig is the seq of the whole collection, and s the part that is left. At the
+; end it starts again from orig.
+(defn %lazy-cycle [orig s]
+  (lazy-seq
+   (let [s (if s s orig)]
+     (cons (first s) (%lazy-cycle orig (next s))))))
 (defn %best-key [strict? better? k x y more]
   (let [kx (k x)
         ky (k y)
@@ -1114,13 +1215,15 @@
    (let [s (seq coll)]
      (if s (reductions f (first s) (next s)) (list (f)))))
   ([f init coll]
-   (seq-or-empty
-    (loop [s (seq coll)
-           acc init
-           out [init]]
-      (if s
-        (let [r (f acc (first s))] (recur (next s) r (conj out r)))
-        out)))))
+   (if (%lazy? coll)
+     (%lazy-reductions f init coll)
+     (seq-or-empty
+      (loop [s (seq coll)
+             acc init
+             out [init]]
+        (if s
+          (let [r (f acc (first s))] (recur (next s) r (conj out r)))
+          out))))))
 
 (defn tree-seq [branch? children root]
   (loop [stack [root]
@@ -2068,30 +2171,40 @@
 ; count uses -count when the type has Counted, and counts the items of -seq
 ; otherwise.
 (defn %inst-count [x]
-  (if (%has-protocol? Counted x)
-    (-count x)
-    (count (%inst-seq x))))
-(defn %inst-seq [x] (seq (-seq x)))
+  (cond
+    (%has-protocol? Counted x)
+      (-count x)
+    (%lazy? x)
+      (loop [s (%inst-seq x) n 0] (if s (recur (next s) (+ n 1)) n))
+    :else
+      (count (%inst-seq x))))
+(defn %inst-seq [x] (if (%lazy? x) (%lazy-seq x) (seq (-seq x))))
 ; A sorted collection gives its first item without making the list of all
-; items.
+; items. A lazy sequence reads only its first cell (ADR 0025).
 (defn %inst-first [x]
-  (if (sorted? x) (%sorted-first x) (first (%inst-seq x))))
-(defn %inst-rest [x] (rest (%inst-seq x)))
-(defn %inst-next [x] (next (%inst-seq x)))
+  (cond
+    (%lazy? x)
+      (-lfirst x)
+    (sorted? x)
+      (%sorted-first x)
+    :else
+      (first (%inst-seq x))))
+(defn %inst-rest [x] (if (%lazy? x) (-lrest x) (rest (%inst-seq x))))
+(defn %inst-next [x] (if (%lazy? x) (seq (-lrest x)) (next (%inst-seq x))))
 ; empty? asks -count when the type has it, so that it does not make the seq.
 (defn %inst-empty? [x]
   (if (%has-protocol? Counted x)
     (zero? (-count x))
     (nil? (%inst-seq x))))
 (defn %inst-empty [x] (-empty x))
-(defn %inst-vec [x] (vec (%inst-seq x)))
-(defn %inst-set [x] (set (%inst-seq x)))
-(defn %inst-cons [x coll] (cons x (seq coll)))
+(defn %inst-vec [x] (if (%lazy? x) (%lazy-vec x) (vec (%inst-seq x))))
+(defn %inst-set [x] (if (%lazy? x) (set (%lazy-vec x)) (set (%inst-seq x))))
+(defn %inst-cons [x coll] (if (%lazy? coll) (%make-cell x coll) (cons x (seq coll))))
 
 ; (apply f a b x) calls f with a, b and the items of the Seqable x.
 (defn %inst-apply [f & args]
   (let [r (reverse args)]
-    (apply f (reduce (fn [acc x] (cons x acc)) (seq (first r)) (rest r)))))
+    (apply f (reduce (fn [acc x] (cons x acc)) (%as-seq-or-nil (first r)) (rest r)))))
 
 (defn %inst-nth
   ([x i] (-nth x i))
@@ -2102,6 +2215,8 @@
 (defn %inst-contains? [x k] (-contains-key x k))
 (defn %inst-map? [x] true)
 (defn %inst-set? [x] true)
+; Only a lazy sequence is a seq (ADR 0025).
+(defn %inst-seq? [x] (%lazy? x))
 (defn %inst-deref [x] (-deref x))
 (defn %inst-invoke
   ([x] (-invoke x))
@@ -2139,6 +2254,208 @@
   (if (map? x)
     (reduce (fn [m e] (assoc m (nth e 0) (nth e 1))) {} (seq x))
     (set (seq x))))
+
+; The seq of an instance as a native list, or nil.
+(defn %as-seq-or-nil [x]
+  (if (%lazy? x) (seq (%lazy-vec x)) (seq x)))
+
+; Lazy sequences (ADR 0025). A LazySeq holds a thunk. At the first read the
+; thunk runs, and the LazySeq keeps its seq: nil, a native list, or a Cell. A
+; Cell is a first item and a rest that is a lazy sequence. The %Lazy methods
+; are what the %inst functions above call for such an instance.
+;   -lsval    the seq of the instance, made when needed: nil, a native list,
+;             or a Cell (a Cell gives itself)
+;   -lready?  true when the thunk has run
+;   -lfirst, -lrest   the first item and the rest, as first and rest give them
+(defprotocol %Lazy
+  (-lsval [x])
+  (-lready? [x])
+  (-lfirst [x])
+  (-lrest [x]))
+
+; The seq that a thunk gave, with the nested lazy sequences taken out.
+(defn %lazy-unwrap [r]
+  (loop [r r]
+    (if (%lazy? r)
+      (let [v (-lsval r)]
+        (if (identical? v r) v (recur v)))
+      (seq r))))
+
+; A Cell is a realized item. Its rest t is a lazy sequence.
+(deftype Cell [h t]
+  %Lazy
+    (-lsval [this] this)
+    (-lready? [_] true)
+    (-lfirst [_] h)
+    (-lrest [_] t)
+  Seqable
+    (-seq [this] this)
+  IPrint
+    (-print [this readable] (%lazy-print this readable))
+  IEquiv
+    (-equiv [this y] (%lazy-equiv this y))
+  IHash
+    (-hash [this] (hash (%lazy-vec this)))
+  Indexed
+    (-nth [this i] (%lazy-nth this i))
+    (-nth [this i nf] (%lazy-nth this i nf))
+  IPersistentCollection
+    (-conj [this e] (%make-cell e this))
+    (-empty [_] ())
+  Sequential)
+
+(deftype LazySeq [^:volatile-mutable f ^:volatile-mutable s]
+  %Lazy
+    (-lsval [_]
+      (when f
+        (let [r (f)]
+          (set! s (%lazy-unwrap r))
+          (set! f nil)))
+      s)
+    (-lready? [_] (nil? f))
+    (-lfirst [this] (first (-lsval this)))
+    (-lrest [this] (let [v (-lsval this)] (if v (rest v) ())))
+  Seqable
+    (-seq [this] (%lazy-seq this))
+  IPrint
+    (-print [this readable] (%lazy-print this readable))
+  IEquiv
+    (-equiv [this y] (%lazy-equiv this y))
+  IHash
+    (-hash [this] (hash (%lazy-vec this)))
+  Indexed
+    (-nth [this i] (%lazy-nth this i))
+    (-nth [this i nf] (%lazy-nth this i nf))
+  IPersistentCollection
+    (-conj [this e] (%make-cell e this))
+    (-empty [_] ())
+  Sequential)
+
+(defn %make-lazy [f] (LazySeq. f nil))
+(defn %make-cell [x coll] (Cell. x coll))
+(swap! %lazy-types conj (type (%make-lazy nil)) (type (%make-cell nil nil)))
+
+; The lazy sequence itself when it has an item, or nil.
+(defn %lazy-seq [x] (if (-lsval x) x nil))
+
+(defn %lazy-vec [x]
+  (loop [s (%lazy-seq x)
+         acc []]
+    (if s (recur (next s) (conj acc (first s))) acc)))
+
+(defn %lazy-nth
+  ([x i]
+   (let [r (%lazy-nth x i %reduced-tag)]
+     (if (identical? r %reduced-tag) (throw (ex-info "Index out of bounds" {:index i})) r)))
+  ([x i nf]
+   (if (< i 0)
+     nf
+     (loop [s (%lazy-seq x)
+            k i]
+       (if s (if (< 0 k) (recur (next s) (- k 1)) (first s)) nf)))))
+
+(defn %lazy-equiv [x y]
+  (and (or (sequential? y) (seq? y))
+       (loop [a (%lazy-seq x)
+              b (seq y)]
+         (cond
+           (and (nil? a) (nil? b))
+             true
+           (or (nil? a) (nil? b))
+             false
+           (= (first a) (first b))
+             (recur (next a) (next b))
+           :else
+             false))))
+
+; The printer shows the items that are already made, and ... for the rest. It
+; never runs a thunk, so it ends for an infinite sequence.
+(defn %lazy-print [x readable]
+  (let [p (if readable pr-str str)]
+    (loop [n x
+           out []]
+      (cond
+        (not (%lazy? n))
+          (str "(" (string/join " " (into out (map p n))) ")")
+        (not (-lready? n))
+          (str "(" (string/join " " (conj out "...")) ")")
+        :else
+          (let [v (-lsval n)]
+            (cond
+              (nil? v)
+                (str "(" (string/join " " out) ")")
+              (identical? v n)
+                (recur (-lrest n) (conj out (p (-lfirst n))))
+              :else
+                (recur v out)))))))
+
+; The lazy sequences that the functions of core make from a lazy input.
+
+; The items of the vector v in front of the lazy sequence tail. It makes the
+; cells itself, so a long sequence has no layer for each item (concat would add
+; one).
+(defn %cons-all [v tail]
+  (loop [i (- (count v) 1)
+         acc tail]
+    (if (< i 0) acc (recur (- i 1) (cons (nth v i) acc)))))
+
+; (xform conj) applied to the items of coll one at a time. The items that one
+; input makes are put in front of the lazy rest. The rest is (rest s) and not
+; (next s), so that no item is read before it is needed.
+(defn %lazy-feed [rf coll]
+  (lazy-seq
+   (loop [s (seq coll)]
+     (if s
+       (let [r (rf [] (first s))]
+         (cond
+           (reduced? r)
+             (seq (rf (unreduced r)))
+           (seq r)
+             (%cons-all r (%lazy-feed rf (rest s)))
+           :else
+             (recur (next s))))
+       (seq (rf []))))))
+
+(defn %lazy-sequence [xform coll]
+  (%lazy-feed (xform (fn ([] []) ([acc] acc) ([acc x] (conj acc x)))) coll))
+
+(defn %lazy-range [start step]
+  (lazy-seq (cons start (%lazy-range (+ start step) step))))
+
+(defn %lazy-concat [colls]
+  (lazy-seq
+   (loop [cs (seq colls)]
+     (when cs
+       (let [s (seq (first cs))]
+         (if s
+           (cons (first s) (%lazy-concat (cons (rest s) (next cs))))
+           (recur (next cs))))))))
+
+(defn %lazy-map-n [f colls]
+  (lazy-seq
+   (let [ss (mapv seq colls)]
+     (when (every? identity ss)
+       (cons (apply f (mapv first ss)) (%lazy-map-n f (mapv rest ss)))))))
+
+(defn %lazy-interleave [colls]
+  (lazy-seq
+   (let [ss (mapv seq colls)]
+     (when (every? identity ss)
+       (%cons-all (mapv first ss) (%lazy-interleave (mapv rest ss)))))))
+
+(defn %lazy-partition [n step coll]
+  (lazy-seq
+   (let [s (seq coll)]
+     (when s
+       (let [chunk (vec (take n s))]
+         (when (= (count chunk) n)
+           (cons chunk (%lazy-partition n step (nthnext s step)))))))))
+
+(defn %lazy-reductions [f acc coll]
+  (cons acc
+        (lazy-seq
+         (let [s (seq coll)]
+           (when s (%lazy-reductions f (f acc (first s)) (rest s)))))))
 
 ; A comparator may give a number, or a boolean as < does.
 (defn %sorted-comparator [cmp]

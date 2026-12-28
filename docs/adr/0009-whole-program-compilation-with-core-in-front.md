@@ -22,7 +22,6 @@ for any `defn` whose name is defined only once.
   skipped during core expansion (except `str`, `format`, and `string/join`),
   so the native builtin wins.
 - Sequences in `core.clj` are eager: sequence functions return lists or the
-  empty list, and `range` materializes all of its elements. There are no
-  lazy sequences.
+  empty list. Only an infinite source is lazy (ADR 0025).
 - A packed executable carries only the forms that survive pruning (ADR
   0014).
