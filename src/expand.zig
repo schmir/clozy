@@ -157,12 +157,12 @@ const DeftypeScope = struct {
 /// one of these names would hide the function or the form where the expander wrote it, so
 /// `bindLocal` gives such a local another name in the output.
 const written_names = [_][]const u8{
-    "nth",           "nthnext",    "get",              "seq",            "vec",             "concat",
-    "%list",         "%vector",    "let",              "loop",           "fn",              "quote",
-    "do",            "if",         "def",              "def-",           "defn",            "try",
-    "atom",          "deref",      "extend",           "%new-protocol",  "%proto-lookup",   "%make-type",
-    "%new-instance", "%new-reify", "%init-reify-type", "%field-get-idx", "%field-set-idx!", "%field-get",
-    "%field-set!",
+    "nth",           "nthnext",      "get",              "seq",            "vec",             "concat",
+    "%list",         "%vector",      "let",              "loop",           "fn",              "quote",
+    "do",            "if",           "def",              "def-",           "defn",            "try",
+    "atom",          "deref",        "extend",           "%new-protocol",  "%proto-lookup",   "%make-type",
+    "%new-instance", "%new-reify",   "%init-reify-type", "%field-get-idx", "%field-set-idx!", "%field-get",
+    "%field-set!",   "%map->record", "%record-extend!",
 };
 
 pub const Expander = struct {
@@ -198,6 +198,8 @@ pub const Expander = struct {
     macros: std.StringHashMapUnmanaged(void) = .empty,
     /// The full names of the definitions that are expanded so far. `resolve` finds them.
     globals: std.StringHashMapUnmanaged(void) = .empty,
+    /// The record types by full name, with the number of their own fields (ADR 0024).
+    records: std.StringHashMapUnmanaged(usize) = .empty,
     gensym_counter: usize = 0,
     expansion_depth: usize = 0,
     /// After the core library is in, macros see only its functions.
@@ -421,7 +423,7 @@ pub const Expander = struct {
             "if",            "do",          "def",          "def-",    "defn",             "defn-",   "fn",           "let",
             "loop",          "recur",       "quote",        "try",     "catch",            "finally", "ns",           "require",
             "defmacro",      "&",           "syntax-quote", "unquote", "unquote-splicing", "var",     "%unsupported", "%defonce",
-            "%maybe-global", "defprotocol", "deftype",      "reify",   "new",              "set!",
+            "%maybe-global", "defprotocol", "deftype",      "reify",   "new",              "set!",    "defrecord",
         };
         for (names) |n| if (eq(s, n)) return true;
         return false;
@@ -470,7 +472,7 @@ pub const Expander = struct {
     pub fn resolveName(e: *Expander, s: []const u8) ?[]const u8 {
         const full = e.globalName(s) catch return null;
         if (e.globals.contains(full)) return full;
-        if (eq(full, "defprotocol") or eq(full, "deftype") or eq(full, "reify")) return full;
+        if (eq(full, "defprotocol") or eq(full, "deftype") or eq(full, "defrecord") or eq(full, "reify")) return full;
         for (native_names) |n| if (eq(n, full)) return full;
         for (host_ops) |op| if (eq(op.program, full)) return full;
         return null;
@@ -484,7 +486,7 @@ pub const Expander = struct {
         if (eq(query, "resolve")) return e.resolveName(arg);
         if (eq(query, "macro")) {
             const full = e.globalName(arg) catch return null;
-            if (e.macros.contains(full) or eq(full, "defprotocol") or eq(full, "deftype") or eq(full, "reify")) {
+            if (e.macros.contains(full) or eq(full, "defprotocol") or eq(full, "deftype") or eq(full, "defrecord") or eq(full, "reify")) {
                 return "true";
             }
             return null;
@@ -552,10 +554,14 @@ pub const Expander = struct {
                     }
                 }
             }
-            if (eq(head, "deftype")) {
+            if (eq(head, "deftype") or eq(head, "defrecord")) {
                 try target.defs.put(e.arena, form.list[1].symbol, false);
                 const ctor = try std.fmt.allocPrint(e.arena, "->{s}", .{form.list[1].symbol});
                 try target.defs.put(e.arena, ctor, false);
+                if (eq(head, "defrecord")) {
+                    const factory = try std.fmt.allocPrint(e.arena, "map->{s}", .{form.list[1].symbol});
+                    try target.defs.put(e.arena, factory, false);
+                }
             }
         }
     }
@@ -1175,7 +1181,8 @@ pub const Expander = struct {
             if (eq(head, "defn") or eq(head, "defn-")) return e.defnForm(args, eq(head, "defn-"));
             if (eq(head, "defmacro")) return e.defmacroForm(args);
             if (eq(head, "defprotocol")) return e.defprotocolForm(args);
-            if (eq(head, "deftype")) return e.deftypeForm(args);
+            if (eq(head, "deftype")) return e.deftypeForm(args, false);
+            if (eq(head, "defrecord")) return e.deftypeForm(args, true);
             if (eq(head, "reify")) return e.reifyForm(args);
             if (eq(head, "new")) return e.newForm(args);
             if (eq(head, "set!")) return e.setForm(args);
@@ -1540,7 +1547,25 @@ pub const Expander = struct {
 
     fn newForm(e: *Expander, args: []const Form) Error!Form {
         if (args.len < 1) return error.BadForm;
-        const expanded = try e.expandAll(args);
+        var expanded = try e.expandAll(args);
+        // A record has a hidden last field, the extension map. (Name. a b) leaves it
+        // nil, and (Name. a b meta ext) drops the metadata, which clozy does not keep.
+        if (args[0] == .symbol and !e.isLocal(args[0].symbol)) {
+            const full = e.globalName(args[0].symbol) catch args[0].symbol;
+            if (e.records.get(full)) |n| {
+                if (args.len == 1 + n) {
+                    const with_ext = try e.arena.alloc(Form, args.len + 1);
+                    @memcpy(with_ext[0..args.len], expanded);
+                    with_ext[args.len] = .nil;
+                    expanded = with_ext;
+                } else if (args.len == 3 + n) {
+                    const without_meta = try e.arena.alloc(Form, args.len - 1);
+                    @memcpy(without_meta[0 .. n + 1], expanded[0 .. n + 1]);
+                    without_meta[n + 1] = expanded[n + 2];
+                    expanded = without_meta;
+                }
+            }
+        }
         return e.call("%new-instance", expanded);
     }
 
@@ -1882,12 +1907,15 @@ pub const Expander = struct {
         return .{ .map = map_items };
     }
 
-    fn deftypeForm(e: *Expander, args: []const Form) Error!Form {
+    /// `deftype`, or `defrecord` when `record` is true. A record is a type with one more
+    /// field after its own fields, `__extmap`, for the keys that are not fields (ADR 0024).
+    fn deftypeForm(e: *Expander, args: []const Form, record: bool) Error!Form {
         if (args.len < 2 or args[0] != .symbol or args[1] != .vector) return error.BadForm;
         const type_short = args[0].symbol;
         const raw_fields = args[1].vector;
-        if (raw_fields.len > 62) {
-            e.diag("deftype supports at most 62 fields", .{});
+        const form_name = if (record) "defrecord" else "deftype";
+        if (raw_fields.len > (if (record) @as(usize, 61) else 62)) {
+            e.diag("{s} supports at most {d} fields", .{ form_name, if (record) @as(usize, 61) else 62 });
             return error.BadForm;
         }
         var fields: std.ArrayList(FieldSpec) = .empty;
@@ -1902,17 +1930,19 @@ pub const Expander = struct {
                 mutable = true;
                 mut_mask |= (@as(i64, 1) << @intCast(idx));
             } else {
-                e.diag("deftype field must be a symbol", .{});
+                e.diag("{s} field must be a symbol", .{form_name});
                 return error.BadForm;
             }
             for (fields.items) |prev| {
                 if (eq(prev.name, fname)) {
-                    e.diag("duplicate deftype field {s}", .{fname});
+                    e.diag("duplicate {s} field {s}", .{ form_name, fname });
                     return error.BadForm;
                 }
             }
             try fields.append(e.arena, .{ .name = fname, .mutable = mutable });
         }
+        const own_fields = fields.items.len;
+        if (record) try fields.append(e.arena, .{ .name = "__extmap", .mutable = false });
 
         // Skip optional keyword/value options (e.g. :load-ns true).
         var rest = args[2..];
@@ -1924,6 +1954,7 @@ pub const Expander = struct {
         const type_name = try e.define(type_short, false);
         const ctor_short = try std.fmt.allocPrint(e.arena, "->{s}", .{type_short});
         const ctor_name = try e.define(ctor_short, false);
+        if (record) try e.records.put(e.arena, type_name, own_fields);
 
         var do_items: std.ArrayList(Form) = .empty;
         try do_items.append(e.arena, .{ .symbol = "do" });
@@ -1939,10 +1970,11 @@ pub const Expander = struct {
         try do_items.append(e.arena, try e.call("def", &.{ .{ .symbol = type_name }, make_type }));
 
         // (defn ->Type [f0 f1 ...] (%new-instance <Type> f0 f1 ...))
-        const ctor_params = try e.arena.alloc(Form, fields.items.len);
+        const ctor_params = try e.arena.alloc(Form, own_fields);
         const new_args = try e.arena.alloc(Form, 1 + fields.items.len);
         new_args[0] = .{ .symbol = type_name };
-        for (0..fields.items.len) |idx| {
+        if (record) new_args[new_args.len - 1] = .nil;
+        for (0..own_fields) |idx| {
             const pname = try std.fmt.allocPrint(e.arena, "f__{d}", .{idx});
             ctor_params[idx] = .{ .symbol = pname };
             new_args[1 + idx] = .{ .symbol = pname };
@@ -1958,12 +1990,27 @@ pub const Expander = struct {
         // (extend <Type> <Proto> {:m1 (fn ...) ...}) for each protocol spec
         for (specs) |spec| {
             const proto_expr = try e.expand(spec.proto);
-            const impl_map = try e.expandProtoImplMap(spec.methods, fields.items, null);
+            const impl_map = try e.expandProtoImplMap(spec.methods, fields.items[0..own_fields], null);
             try do_items.append(e.arena, try e.call("extend", &.{
                 .{ .symbol = type_name },
                 proto_expr,
                 impl_map,
             }));
+        }
+
+        if (record) {
+            // (defn map->Type [m] (%map->record <Type> [:f0 ...] m))
+            const factory_short = try std.fmt.allocPrint(e.arena, "map->{s}", .{type_short});
+            const factory_name = try e.define(factory_short, false);
+            const factory_def = try e.arena.alloc(Form, 4);
+            factory_def[0] = .{ .symbol = "defn" };
+            factory_def[1] = .{ .symbol = factory_name };
+            factory_def[2] = .{ .vector = try e.arena.dupe(Form, &.{.{ .symbol = "m__0" }}) };
+            factory_def[3] = try e.call("%map->record", &.{ .{ .symbol = type_name }, .{ .vector = field_kws[0..own_fields] }, .{ .symbol = "m__0" } });
+            try do_items.append(e.arena, .{ .list = factory_def });
+
+            // (%record-extend! <Type> [:f0 :f1 ...]) gives the map methods that the specs did not.
+            try do_items.append(e.arena, try e.call("%record-extend!", &.{ .{ .symbol = type_name }, .{ .vector = field_kws[0..own_fields] } }));
         }
 
         // Return the type descriptor, matching Clojure.

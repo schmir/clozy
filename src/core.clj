@@ -2117,8 +2117,10 @@
          s (seq kvs)]
     (if s (recur (-assoc m (first s) (first (next s))) (next (next s))) m)))
 
+; The result of a step may be another type (a record gives a plain map when a
+; field goes), so a step on a value without the protocol is a call of dissoc.
 (defn %inst-dissoc [x & ks]
-  (reduce (fn [m k] (-dissoc m k)) x ks))
+  (reduce (fn [m k] (if (%has-protocol? IPersistentMap m) (-dissoc m k) (dissoc m k))) x ks))
 
 (defn %inst-disj [x & ks]
   (reduce (fn [m k] (-disjoin m k)) x ks))
@@ -2380,6 +2382,134 @@
 
 (defn sorted? [x]
   (contains? (deref (get %Tree :impls)) (type x)))
+
+;; Records (ADR 0024). defrecord makes a type with one more field after its own
+; fields, the extension map for the keys that are not fields (nil when there are
+; none). The methods below are the same for every record type. fks is the vector
+; of the keywords of its own fields. The form (%record-extend! type fks) in the
+; output of defrecord gives them to the type, except for a protocol that the
+; specs of the defrecord already gave.
+(defprotocol IRecord)
+
+(defn record? [x]
+  (contains? (deref (get IRecord :impls)) (type x)))
+
+(defn %record-ext [r fks] (%field-get-idx r (count fks)))
+
+; The position of the key k in fks, or nil.
+(defn %record-index [fks k]
+  (loop [i 0]
+    (cond
+      (= i (count fks))
+        nil
+      (= (nth fks i) k)
+        i
+      :else
+        (recur (inc i)))))
+
+; The items of a record: [key value] for each field, then the items of the
+; extension map.
+(defn %record-seq [r fks]
+  (loop [i (dec (count fks))
+         acc (seq (%record-ext r fks))]
+    (if (neg? i)
+      acc
+      (recur (dec i) (cons [(nth fks i) (%field-get-idx r i)] acc)))))
+
+; A new record like r, with the value v at position i (nil for no change) and the
+; extension map ext.
+(defn %record-copy [r fks i v ext]
+  (apply %new-instance
+         (type r)
+         (conj (loop [j 0
+                      acc []]
+                 (if (= j (count fks))
+                   acc
+                   (recur (inc j) (conj acc (if (= j i) v (%field-get-idx r j))))))
+               ext)))
+
+(defn %record-type-name [t]
+  (let [s (str t)]
+    (subs s 7 (dec (count s)))))
+
+(defn %record-print [r fks readable]
+  (let [f (if readable pr-str print-str)]
+    (str "#"
+         (%record-type-name (type r))
+         "{"
+         (apply str
+                (interpose ", "
+                 (map (fn [e] (str (f (nth e 0)) " " (f (nth e 1)))) (%record-seq r fks))))
+         "}")))
+
+(defn %record-equiv [r o fks]
+  (and (identical? (type r) (type o))
+       (loop [i 0]
+         (cond
+           (= i (count fks))
+             (= (or (%record-ext r fks) {}) (or (%record-ext o fks) {}))
+           (= (%field-get-idx r i) (%field-get-idx o i))
+             (recur (inc i))
+           :else
+             false))))
+
+(defn %record-extend! [t fks]
+  (let [add (fn [proto mmap]
+              (when-not (contains? (deref (get proto :impls)) t)
+                (extend t
+                 proto
+                 mmap)))]
+    (add Seqable {:-seq (fn [r] (%record-seq r fks))})
+    (add Counted {:-count (fn [r] (+ (count fks) (count (%record-ext r fks))))})
+    (add ILookup
+         {:-lookup (fn
+                     ([r k] (-lookup r k nil))
+                     ([r k nf]
+                      (let [i (%record-index fks k)]
+                        (if i (%field-get-idx r i) (get (%record-ext r fks) k nf)))))
+          :-contains-key (fn [r k]
+                           (or (some? (%record-index fks k)) (contains? (%record-ext r fks) k)))})
+    (add Associative
+         {:-assoc (fn [r k v]
+                    (let [i (%record-index fks k)]
+                      (if i
+                        (%record-copy r fks i v (%record-ext r fks))
+                        (%record-copy r fks nil nil (assoc (or (%record-ext r fks) {}) k v)))))})
+    (add IPersistentMap
+         {:-dissoc (fn [r k]
+                     (if (%record-index fks k)
+                       (dissoc (%inst-plain r) k)
+                       (let [ext (dissoc (%record-ext r fks) k)]
+                         (%record-copy r fks nil nil (if (seq ext) ext nil)))))})
+    (add IPersistentCollection
+         {:-conj (fn [r e]
+                   (cond
+                     (nil? e)
+                       r
+                     (vector? e)
+                       (do (when-not (= 2 (count e))
+                             (throw (ex-info "Vector arg to map conj must be a pair" {})))
+                           (assoc r (nth e 0) (nth e 1)))
+                     :else
+                       (reduce (fn [m p] (assoc m (nth p 0) (nth p 1))) r (seq e))))
+          :-empty (fn [r]
+                    (throw (ex-info (str "Can't create empty: " (%record-type-name (type r)))
+                                    {})))})
+    (add IEquiv {:-equiv (fn [r o] (%record-equiv r o fks))})
+    (add IHash
+         {:-hash (fn [r]
+                   (bit-xor (hash (%inst-plain r)) (hash (%record-type-name (type r)))))})
+    (add IPrint {:-print (fn [r readable] (%record-print r fks readable))})
+    (extend t
+     IRecord
+       {})
+    nil))
+
+; (%map->record type fks m): the record of the type with the values of m. A key
+; that is not a field goes to the extension map.
+(defn %map->record [t fks m]
+  (let [ext (apply dissoc m fks)]
+    (apply %new-instance t (conj (mapv (fn [k] (get m k)) fks) (if (seq ext) ext nil)))))
 
 ; A bound of subseq: [:lo pred] or [:hi pred], where pred tells whether a key
 ; is inside the bound. The test is >, >=, < or <=. It is known by what it

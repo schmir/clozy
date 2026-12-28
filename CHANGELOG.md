@@ -4,6 +4,11 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Add `defrecord`, `record?`, `->Name` and `map->Name`. A record acts as a
+  map of its fields, with extra keys, and `=` uses the type and the values.
+  clozy keeps no metadata, so the metadata argument of
+  `(Name. a b meta ext)` is ignored.
+
 ## 0.1.0-rc2 - 2026-12-28
 
 - clozy.process: add `start` and `collect`, the two steps of `capture`.

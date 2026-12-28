@@ -167,6 +167,7 @@ character is a string of one character.
 | `(defmacro name [params] body...)`                  | Docstrings, attr-maps and several arities. Runs at compile time in the VM.                            |
 | `(defprotocol Name opts* sigs...)`                  | Defines a protocol and its polymorphic functions.                                                     |
 | `(deftype Name [fields*] opts* specs...)`           | Defines a type, `->Name`, `(new Name ...)` and `(Name. ...)`.                                         |
+| `(defrecord Name [fields*] opts* specs...)`         | Defines a map-like type, `->Name`, `map->Name` and `(Name. ...)`. See Records.                        |
 | `(reify specs...)`                                  | Creates an anonymous value implementing protocols over lexical locals.                                |
 | `(.-field x)`, `(set! field val)`                   | Reads a `deftype` field, or sets a mutable field (`^:volatile-mutable` / `^:unsynchronized-mutable`). |
 | `(ns name (:require ...))`, `(require 'spec)`       | See Namespaces.                                                                                       |
@@ -365,6 +366,18 @@ supports optional docstring, attr-map, `:default` and `:hierarchy` (an atom
 holding a hierarchy map, or a hierarchy map directly, because clozy has no
 vars). Every built-in and `deftype` type has `Object` as parent in
 `parents`, `ancestors` and `isa?`; `nil` does not.
+
+**Records:** `(defrecord Name [a b] specs...)` defines a type like `deftype`
+(immutable fields, at most 61) that acts as a map. `(->Name 1 2)`,
+`(Name. 1 2)` and `(map->Name {:a 1 :b 2})` make one. `(Name. 1 2 meta ext)`
+takes a metadata value, which clozy ignores, and a map of extra keys. `get`,
+`assoc`, `dissoc`, `conj`, `seq`, `keys`, `vals`, `count`, `contains?` and
+`merge` work. `assoc` of a key that is not a field keeps it in the record,
+and `dissoc` of a field gives a plain map. `=` is true for the same type
+with equal values, never for a map. A record prints as `#Name{:a 1, :b 2}`.
+A method of the specs replaces the generated one of the same protocol.
+`(record? x)` tells whether `x` is a record. A record can be called as a
+function, like `get`; Clojure does not allow this.
 
 `defprotocol` accepts `:extend-via-metadata` for compatibility, but clozy
 has no run-time metadata. In `deftype` and `reify` method bodies, `recur`
@@ -940,7 +953,7 @@ front of the file. The file can use them, and they are not in the result.
 
 - No lazy sequences. No character type, run-time metadata (the reader only
   keeps `:volatile-mutable` and `:unsynchronized-mutable` in `deftype` field
-  vectors), records, vars, `binding` or Java interop. `(= \a "a")` is true.
+  vectors), vars, `binding` or Java interop. `(= \a "a")` is true.
 - Integers are 63 bits. An overflow is an error. There are no big integers,
   big decimals or ratios. `/` of two integers that do not divide gives a
   float. The literals `1N`, `1.5M` and `1/2` read as integers and floats.
