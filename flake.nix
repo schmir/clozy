@@ -62,7 +62,11 @@
               fmt
               test
             ];
-            packages = [ pkgs.zls ];
+            packages = [
+              pkgs.zls
+              # rsvg-convert makes a PDF of the SVG of examples/wifi-qr.clj.
+              pkgs.librsvg
+            ];
           };
         }
       );

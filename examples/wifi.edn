@@ -1,0 +1,6 @@
+;; The login for examples/wifi-qr.clj.
+;; :auth is :wpa (the default), :wep or :nopass. :hidden is optional.
+{:ssid "Example Net"
+ :password "correct horse battery"
+ :auth :wpa
+ :hidden false}
