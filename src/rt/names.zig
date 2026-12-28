@@ -104,6 +104,7 @@ pub const core = [_][]const u8{
     "float",
     "int",
     "long",
+    "char",
     "parse-double",
     "%math",
     "read-string",

@@ -148,7 +148,12 @@ Clojure without a data reader. The run-time reader also reads `#'x` and
 
 Strings are UTF-8. `count`, `subs`, `nth`, `seq` and the index functions
 count characters (code points), not bytes. There is no character type: a
-character is a string of one character.
+character is a string of one character. `(int c)` (and `long`) gives the
+code point of a string of one character, so `(int "é")` is 233. A string of
+any other length is a `:TypeMismatch`. `(char n)` is the reverse: the string
+of one character for the code point `n`. It raises `:TypeMismatch` for a
+number that is not a code point (below 0, above 0x10FFFF, or a surrogate)
+and for a value that is not an integer.
 
 ## Special forms
 

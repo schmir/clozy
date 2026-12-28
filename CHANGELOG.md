@@ -4,6 +4,10 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- `int` and `long` give the code point of a string of one character, such as
+  `(int "é")`. Other strings raise `:TypeMismatch`.
+- Add `char`. `(char 233)` is the string `"é"`, the reverse of `int`. A
+  number that is not a code point raises `:TypeMismatch`.
 - Add `defrecord`, `record?`, `->Name` and `map->Name`. A record acts as a
   map of its fields, with extra keys, and `=` uses the type and the values.
   clozy keeps no metadata, so the metadata argument of

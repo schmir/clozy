@@ -1262,12 +1262,28 @@ fn floatToFixnum(t: f64) Value {
     return v.fix(@intFromFloat(t));
 }
 
-/// (int x): an integer from a number. A float is cut toward zero.
+/// (int x): an integer from a number. A float is cut toward zero. A string
+/// of one character gives the code point of the character.
 fn bInt(fp: u32) callconv(.c) Value {
     need(1);
     const x = arg(fp, 0);
     if (v.isFixnum(x)) return x;
+    if (v.isKind(x, v.Kind.string)) {
+        const s = stringArg(x);
+        if (utf8.count(s) != 1) fatal("TypeMismatch");
+        return v.fix(utf8.decode(s) orelse fatal("TypeMismatch"));
+    }
     return floatToFixnum(@trunc(asFloat(x)));
+}
+
+/// (char n): the string of one character for the code point n.
+fn bChar(fp: u32) callconv(.c) Value {
+    need(1);
+    const n = number(arg(fp, 0));
+    if (n < 0 or n > 0x10FFFF) fatal("TypeMismatch");
+    var buf: [4]u8 = undefined;
+    const len = std.unicode.utf8Encode(@intCast(n), &buf) catch fatal("TypeMismatch");
+    return v.newString(buf[0..len]);
 }
 
 /// (parse-double s): the float that the text names, or nil.
@@ -1524,6 +1540,7 @@ const core_table = [_]Builtin{
     .{ .name = "float", .f = &bDouble },
     .{ .name = "int", .f = &bInt },
     .{ .name = "long", .f = &bInt },
+    .{ .name = "char", .f = &bChar },
     .{ .name = "parse-double", .f = &bParseDouble },
     .{ .name = "%math", .f = &bMath },
     .{ .name = "read-string", .f = &bReadString },
