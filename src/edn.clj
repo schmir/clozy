@@ -5,9 +5,10 @@
 ; It also reads the other syntax of the language, so that a program can read
 ; code: 'x, `x, ~x, ~@x, @x, ^meta (dropped) and #(... %1 ...).
 ;
-; Not supported: characters (\a), regular expressions, tagged values such as
-; #inst and #uuid, big integers (10N), decimals (1M) and ratios. They raise
-; an error with :error :ReadError. So does text that is not complete.
+; Not supported: tagged values such as #inst and #uuid. They raise an error
+; with :error :ReadError. So does text that is not complete. Numbers are read
+; as in the source reader, so 10N, 1M and ratios are numbers. A character
+; is read as a string of one character, and #"re" as a regular expression.
 (ns clojure.edn)
 
 (defn read-string

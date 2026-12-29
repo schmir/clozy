@@ -457,7 +457,7 @@
           x
           forms))
 
-; More macros. Only single bindings are supported in doseq and for.
+; More macros.
 
 (defmacro if-not [test then & else]
   `(if ~test ~(first else) ~then))

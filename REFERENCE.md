@@ -372,7 +372,8 @@ the limit of the heap.
 
 `when when-not if-not cond condp case and or -> ->> as-> cond-> cond->> some-> some->> when-let if-let when-some if-some when-first letfn dotimes doseq for while doto comment assert declare defonce defmulti defmethod extend-type extend-protocol locking time`
 
-`for` and `doseq` are eager and support `:when`, `:while` and `:let`.
+`for` and `doseq` support several bindings and `:when`, `:while` and `:let`.
+`doseq` runs its body at once. `for` is lazy when a collection is lazy.
 `defonce` evaluates its expression only when the name is unbound. `defmulti`
 supports optional docstring, attr-map, `:default` and `:hierarchy` (an atom
 holding a hierarchy map, or a hierarchy map directly, because clozy has no
@@ -609,10 +610,10 @@ Prefer the libraries below to the `os/` functions.
 | `babashka.fs`       | The functions of [babashka/fs](https://github.com/babashka/fs).                                                                           |
 | `babashka.cli`      | The functions of [babashka/cli](https://github.com/babashka/cli).                                                                         |
 | `clozy.io`          | `Closeable`, `Reader`, `Writer`, `StringReader`, `StringWriter`, `string-reader`, `string-writer`, `reader?`, `writer?`.                  |
-| `clozy.process`     | `capture`, `run`, `kill`.                                                                                                                 |
+| `clozy.process`     | `capture`, `run`, `start`, `collect`, `kill`.                                                                                             |
 | `clozy.signal`      | `on-signal`, `reset-signal`, `ignore-signal`.                                                                                             |
 | `clojure.set`       | `union intersection difference subset? superset? select map-invert`                                                                       |
-| `clojure.math`      | `PI E sqrt floor ceil round nan? infinite?`                                                                                               |
+| `clojure.math`      | `PI E sqrt floor ceil sin exp log pow round nan? infinite?`                                                                               |
 | `clojure.edn`       | `read-string`, `read-all`                                                                                                                 |
 | `clojure.data.json` | `read-str`, `write-str`                                                                                                                   |
 | `clojure.test`      | `deftest deftest- with-test is are testing use-fixtures run-tests run-all-tests test-var test-vars run-test-var run-test-vars`, see below |
@@ -931,7 +932,8 @@ raises `:JsonSyntax`, an integer that is too large raises `:JsonNumber`.
 `sqrt`, `floor`, `ceil`, `sin`, `exp`, `log` (natural) and `pow` give
 floats. `round` gives an integer (a half goes up). There is no `cos`, `tan`
 or other function. The last digit of `sin`, `exp` and `log` can differ
-between platforms.
+between platforms. `PI` and `E` are floats. `nan?` and `infinite?` test a
+float.
 
 ## Loading code at run time
 
