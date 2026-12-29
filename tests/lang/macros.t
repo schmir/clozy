@@ -23,3 +23,14 @@ User macros and syntax-quote.
   > EOF
   $ clozy run test.clj
   3 [:a :b :c]
+
+A syntax-quoted list with an empty splice is an empty list, not nil:
+
+  $ cat > test.clj <<'EOF'
+  > (let [xs []]
+  >   (prn `(~@xs) `(1 ~@xs) `(~@xs 2 ~@xs) (nil? `(~@xs)) (nil? `[~@xs])))
+  > (let [apply 1 xs [3]] (prn `(~@xs 4)))
+  > EOF
+  $ clozy run test.clj
+  () (1) (2) false false
+  (3 4)

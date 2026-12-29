@@ -163,6 +163,7 @@ const written_names = [_][]const u8{
     "atom",          "deref",        "extend",           "%new-protocol",    "%proto-lookup",   "%make-type",
     "%new-instance", "%new-reify",   "%init-reify-type", "%field-get-idx",   "%field-set-idx!", "%field-get",
     "%field-set!",   "%map->record", "%record-extend!",  "%destructure-map", "seq?",
+    "apply",
 };
 
 pub const Expander = struct {
@@ -2340,7 +2341,10 @@ pub const Expander = struct {
             }
         }
         if (run.items.len > 0) try pieces.append(e.arena, try e.call("%vector", run.items));
-        return e.call(convert, &.{try e.call("concat", pieces.items)});
+        const joined = try e.call("concat", pieces.items);
+        // seq would turn an empty list into nil.
+        if (eq(make, "%list")) return e.call("apply", &.{ .{ .symbol = make }, joined });
+        return e.call(convert, &.{joined});
     }
 };
 
