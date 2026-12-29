@@ -246,6 +246,8 @@ pub fn alloc(kind: u8, words_: usize) usize {
 
 /// Like `alloc`. With `zero` false the words are not set: the caller sets all of them.
 pub inline fn allocZ(kind: u8, words_: usize, comptime zero: bool) usize {
+    // The header has 32 bits for the words, and the size in bytes must not wrap.
+    if (words_ > std.math.maxInt(u32)) fatal("OutOfMemory");
     const words = if (words_ == 0) 1 else words_;
     const size = (words + 1) * 8;
     const here = bump_ptr;
