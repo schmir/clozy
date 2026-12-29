@@ -157,12 +157,12 @@ const DeftypeScope = struct {
 /// one of these names would hide the function or the form where the expander wrote it, so
 /// `bindLocal` gives such a local another name in the output.
 const written_names = [_][]const u8{
-    "nth",           "nthnext",      "get",              "seq",            "vec",             "concat",
-    "%list",         "%vector",      "let",              "loop",           "fn",              "quote",
-    "do",            "if",           "def",              "def-",           "defn",            "try",
-    "atom",          "deref",        "extend",           "%new-protocol",  "%proto-lookup",   "%make-type",
-    "%new-instance", "%new-reify",   "%init-reify-type", "%field-get-idx", "%field-set-idx!", "%field-get",
-    "%field-set!",   "%map->record", "%record-extend!",
+    "nth",           "nthnext",      "get",              "seq",              "vec",             "concat",
+    "%list",         "%vector",      "let",              "loop",             "fn",              "quote",
+    "do",            "if",           "def",              "def-",             "defn",            "try",
+    "atom",          "deref",        "extend",           "%new-protocol",    "%proto-lookup",   "%make-type",
+    "%new-instance", "%new-reify",   "%init-reify-type", "%field-get-idx",   "%field-set-idx!", "%field-get",
+    "%field-set!",   "%map->record", "%record-extend!",  "%destructure-map", "seq?",
 };
 
 pub const Expander = struct {
@@ -1264,7 +1264,15 @@ pub const Expander = struct {
             },
             .map => |items| {
                 const g: Form = .{ .symbol = try e.gensymName("map") };
-                try e.bindPattern(g, source, out);
+                // Only a seq needs %destructure-map, so a map pays for one test.
+                const subject: Form = .{ .symbol = try e.gensymName("val") };
+                try e.bindPattern(subject, source, out);
+                const select = try e.call("if", &.{
+                    try e.call("seq?", &.{subject}),
+                    try e.call("%destructure-map", &.{subject}),
+                    subject,
+                });
+                try e.bindPattern(g, select, out);
                 var defaults: []const Form = &.{};
                 var i: usize = 0;
                 while (i + 1 < items.len) : (i += 2) {

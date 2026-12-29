@@ -15,6 +15,15 @@
 (defn identity [x] x)
 (defn nil? [x] (= x nil))
 
+; The value that a map pattern takes apart. A seq is the key-value pairs of a
+; rest parameter: a map is made from the pairs, or the one item is the map, as
+; in Clojure 1.11. Any other value stays. Macros of this file use map patterns,
+; so it comes first.
+(defn %destructure-map [x]
+  (if (seq? x)
+    (if (next x) (apply hash-map x) (if (seq x) (first x) {}))
+    x))
+
 ; (lazy-seq body...) is a sequence that runs body at the first read. The body
 ; gives a seq, nil, or another lazy sequence. It runs once.
 (defmacro lazy-seq [& body] `(%make-lazy (fn [] ~@body)))

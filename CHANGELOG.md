@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- A map pattern takes the key-value pairs of a seq as a map, so
+  `(fn [& {:keys [a]}] a)` works. A seq with one item is the map itself, as
+  in Clojure 1.11. `{:as m}` on a rest parameter gives the map.
 - Add lazy sequences for infinite sources: `(range)`, `(repeat x)`,
   `(repeatedly f)`, `iterate`, `cycle` and the macro `lazy-seq`. `map`,
   `filter`, `concat`, `partition`, `reductions` and the other sequence

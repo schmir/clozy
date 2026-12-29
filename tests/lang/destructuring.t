@@ -25,3 +25,44 @@ Destructuring in let, fn, loop and map patterns.
   > EOF
   $ clozy run test.clj
   (3 7) [1 {a 1}]
+
+A map pattern on a seq takes the seq as key-value pairs, as for a rest
+parameter. A seq with one item is the map itself, and an empty seq is an
+empty map.
+
+  $ cat > test.clj <<'EOF'
+  > (defn f [x & {:keys [a b] :or {b 9}}] [x a b])
+  > (prn (f 0 :a 1) (f 0 :a 1 :b 2) (f 0 {:a 3}) (f 0))
+  > (prn ((fn [& {:as m}] m) :a 1 :b 2) ((fn [& {:strs [a]}] a) "a" 1))
+  > (prn (let [[x & {:keys [a]}] [0 :a 1]] [x a]) (let [{:keys [a]} '(:a 1)] a))
+  > (prn (let [{:keys [a] :as m} [:a 1]] [a m]))
+  > (prn (apply (fn [& {:keys [a]}] a) :a (lazy-seq [5 :b 6])))
+  > EOF
+  $ clozy run test.clj
+  [0 1 9] [0 1 2] [0 3 9] [0 nil 9]
+  {:a 1, :b 2} 1
+  [0 1] 1
+  [nil [:a 1]]
+  5
+
+An odd number of keyword arguments is an error. A value that is not a seq is
+not changed: a vector or nil has no keys, and a local named seq? does not
+break a map pattern.
+
+  $ cat > test.clj <<'EOF'
+  > (defn f [& {:keys [a]}] a)
+  > (prn (try (f :a 1 :b) (catch :default e (:error e))))
+  > (prn (let [{:syms [a]} {'a 1}] a))
+  > (prn (let [{:keys [a] :or {a 7}} [1 2]] a) (let [{:keys [a] :or {a 7}} nil] a))
+  > (prn (let [{:keys [a]} '({:a 4})] a) (let [{:keys [a]} '()] a))
+  > (let [seq? (fn [x] false)] (prn (let [{:keys [a]} {:a 5}] a)))
+  > (def n (atom 0))
+  > (prn (let [{:keys [a]} (do (swap! n inc) '(:a 1))] [a @n]))
+  > EOF
+  $ clozy run test.clj
+  :OddMap
+  1
+  7 7
+  4 nil
+  5
+  [1 1]
