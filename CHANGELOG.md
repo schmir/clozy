@@ -8,8 +8,10 @@ All notable changes to clozy are in this file.
   `(repeatedly f)`, `iterate`, `cycle` and the macro `lazy-seq`. `map`,
   `filter`, `concat`, `partition`, `reductions` and the other sequence
   functions give a lazy sequence when they read one. `take` and `take-while`
-  give a list. `for` is lazy when a collection is lazy. All other sequences
-  stay eager. See ADR 0025.
+  give a list. `for` is lazy when a collection is lazy. `apply` with an
+  infinite last argument gives the lazy rest to a function that has a rest
+  parameter, as in `(apply concat (repeat [1 2]))`. All other sequences stay
+  eager. See ADR 0025.
 - `int` and `long` give the code point of a string of one character, such as
   `(int "é")`. Other strings raise `:TypeMismatch`.
 - Add `char`. `(char 233)` is the string `"é"`, the reverse of `int`. A

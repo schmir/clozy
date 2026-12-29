@@ -640,7 +640,9 @@ pub fn op_tcall(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
 
 /// A call: the value, where its arguments are (registers of the caller),
 /// and how many there are.
-pub const CallSite = struct { c: Value = nil, args: [*]Value = undefined, n: usize = 0 };
+/// `rest` is 0, or the value for the rest parameter in place of a list of the
+/// extra arguments (%call-rest).
+pub const CallSite = struct { c: Value = nil, args: [*]Value = undefined, n: usize = 0, rest: Value = 0 };
 
 /// Call c with n arguments at args. Three registers below args are free for
 /// the header. The result goes to register a of the instruction at ip. A
@@ -757,6 +759,43 @@ fn slow_call_prelude(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
             if (call.n != 0) err.fatal("ArityMismatch");
             break :blk sched.readLineTry(frame);
         },
+        // (%fn-arity f): the list (highest fixed arity, or -1; number of
+        // arguments before the rest parameter, or -1) of a function of the
+        // program, and nil for any other value.
+        .fn_arity => blk: {
+            if (call.n != 1) err.fatal("ArityMismatch");
+            const c = a[0];
+            if (!isObject(c) or word(c, 0).* & 0xff != L.Kind.function or word(c, 1).* & native_flag != 0) break :blk nil;
+            const info = &vm.fns[@intCast(word(c, 1).* & 0xffff_ffff)];
+            var highest: i64 = -1;
+            for (info.fixed, 0..) |p, n| {
+                if (p != no_proto) highest = @intCast(n);
+            }
+            const rest_min: i64 = if (info.rest_proto != no_proto) info.rest_min else -1;
+            break :blk seq.listOfSlice(&.{ fix(highest), fix(rest_min) });
+        },
+        // (%call-rest f args rest): call f, which has a rest parameter, with the
+        // items of args and with rest as the rest parameter. args has as many
+        // items as f has before its rest parameter.
+        .call_rest => {
+            if (call.n != 3) err.fatal("ArityMismatch");
+            const f = a[0];
+            const items = a[1];
+            const rest = a[2];
+            if (!isObject(f) or word(f, 0).* & 0xff != L.Kind.function or word(f, 1).* & native_flag != 0) err.fatal("ArityMismatch");
+            const info = &vm.fns[@intCast(word(f, 1).* & 0xffff_ffff)];
+            if (info.rest_proto == no_proto) err.fatal("ArityMismatch");
+            var n: usize = 0;
+            var it = seq.seqOf(items);
+            while (it != nil) : (it = seq.next(it)) {
+                if (@intFromPtr(a + n + 1) > vm.limit) err.fatal("StackOverflow");
+                a[n] = seq.first(it);
+                n += 1;
+            }
+            if (n != info.rest_min) err.fatal("ArityMismatch");
+            vm.call = .{ .c = f, .args = a, .n = n, .rest = rest };
+            return @call(.always_tail, slow_call_rest, .{ ip, fp, vm });
+        },
     };
     if (r == 0) return suspendHere(ip, fp, vm);
     fp[ip[0].a] = r;
@@ -771,7 +810,7 @@ fn slow_call_rest(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     const call = vm.call;
     const f = &vm.fns[@intCast(word(call.c, 1).* & 0xffff_ffff)];
     const m = f.rest_min;
-    call.args[m] = if (call.n > m) seq.listOfSlice(call.args[m..call.n]) else nil;
+    call.args[m] = if (call.rest != 0) call.rest else if (call.n > m) seq.listOfSlice(call.args[m..call.n]) else nil;
     const p = &vm.protos[f.rest_proto];
     if (@intFromPtr(call.args + p.nregs) > vm.limit) return @call(.always_tail, vm.slow.overflow, .{ ip, fp, vm });
     (call.args - 3)[0] = @intFromPtr(ip + 1);
@@ -935,7 +974,7 @@ pub const write_flag: u64 = 1 << 62;
 
 /// Set with native_flag: a function of the prelude (Prelude) other than print.
 pub const prelude_flag: u64 = 1 << 61;
-pub const Prelude = enum(u8) { apply, take, put, yield, spawn, sleep, wait_fd, read_line };
+pub const Prelude = enum(u8) { apply, take, put, yield, spawn, sleep, wait_fd, read_line, fn_arity, call_rest };
 
 /// apply, take! or another function of the prelude as a value.
 pub fn newPreludeFunction(which: Prelude) Value {

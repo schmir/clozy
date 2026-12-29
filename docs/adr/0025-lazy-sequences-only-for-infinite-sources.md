@@ -18,16 +18,17 @@ one argument is lazy), `sequence` with a transducer, and `map` and
 finite, such as `take` and `take-while`, gives a list. `nth`, `reduce` with
 `reduced`, `some` and `zipmap` stop at the end of the shortest input.
 `count`, `vec`, `last` and `sort` do not end on an infinite sequence, as in
-Clojure. `apply` does not end either when its last argument is infinite,
-also when the function takes `& rest`, which Clojure can do: a call of the
-VM puts the arguments in the frame, so `apply` needs all of them first.
+Clojure. `apply` with an infinite last argument works for a function of the
+program that has a rest parameter (see Design). It does not end for a
+builtin, which needs all the items, and a function with fixed arities only
+gives `ArityMismatch`.
 
 ## Design
 
 The lazy sequence is a pair of deftypes in `src/core.clj` that use the hooks
-of ADR 0023. The only change in the VM is the entry for `seq?` in the
-`hooked` table. A cons cell of the runtime needs a native seq as its rest,
-so a lazy rest cannot be one.
+of ADR 0023. The changes in the VM are the entry for `seq?` in the `hooked`
+table and two functions of the prelude for `apply` (below). A cons cell of
+the runtime needs a native seq as its rest, so a lazy rest cannot be one.
 
 - `LazySeq` holds a thunk. At the first read the thunk runs, and the
   instance keeps the seq that it gave. A thunk that throws can run again.
@@ -44,6 +45,29 @@ so a lazy rest cannot be one.
   at a time. The functions that are `sequence` calls are lazy through it.
 - `take` does not call `next` after its last item, so it reads no more of a
   lazy sequence than it gives.
+
+### apply
+
+A call puts its arguments in a frame of fixed size, so `apply` cannot spread
+an infinite sequence. A rest parameter can be any seq, and not only a list.
+`%inst-apply` (`%apply-lazy`) reads at most as many items as the function
+can take before its rest parameter, and one more (as Clojure does). If the
+sequence ends before that, it is an ordinary call. If not, the function has
+to take the rest parameter, and gets the unread part of the lazy sequence
+there.
+
+- `(%fn-arity f)` gives the highest fixed arity and the number of arguments
+  before the rest parameter of a function of the program, or nil for any
+  other value, which needs all the items.
+- `(%call-rest f args rest)` calls `f` with the items of `args`, and `rest`
+  as the rest parameter (`CallSite.rest`). They are functions of the
+  prelude, and not builtins, because they call a function of the program
+  (ADR 0003).
+- The call of the function is not a tail call out of `%apply-lazy`, so a
+  recursion that goes through `apply` with a lazy sequence uses more stack
+  than one with a list, and ends sooner (about 5000 levels).
+- `concat` takes a lazy list of collections, so `(apply concat (repeat c))`
+  works. `map` and `interleave` do not, for a lazy list of collections.
 
 ## Consequences
 

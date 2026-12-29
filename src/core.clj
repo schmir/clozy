@@ -232,7 +232,7 @@
   ([to xform from] (transduce xform conj to from)))
 
 (defn concat [& colls]
-  (if (some %lazy? colls)
+  (if (if (%lazy? colls) true (some %lazy? colls))
     (%lazy-concat colls)
     (seq-or-empty (reduce (fn [acc c] (into acc c)) [] colls))))
 
@@ -2206,8 +2206,36 @@
 
 ; (apply f a b x) calls f with a, b and the items of the Seqable x.
 (defn %inst-apply [f & args]
-  (let [r (reverse args)]
-    (apply f (reduce (fn [acc x] (cons x acc)) (%as-seq-or-nil (first r)) (rest r)))))
+  (let [r (reverse args)
+        s (first r)]
+    (if (%lazy? s)
+      (%apply-lazy f (vec (reverse (rest r))) s)
+      (apply f (reduce (fn [acc x] (cons x acc)) (%as-seq-or-nil s) (rest r))))))
+
+; The sequence s after n items, without a read of an item.
+(defn %lazy-skip [s n]
+  (loop [s s
+         n n]
+    (if (< 0 n) (recur (rest s) (- n 1)) s)))
+
+; apply with a lazy sequence s after the arguments in the vector fixed (ADR
+; 0025). It reads only the items that the function can take as arguments before
+; its rest parameter, and one more: more items than that go to the rest
+; parameter, which is then the lazy rest of s. A function that is not of the
+; program (a builtin, a keyword) needs all the items.
+(defn %apply-lazy [f fixed s]
+  (let [ar (%fn-arity f)]
+    (if (nil? ar)
+      (apply f (into fixed (%lazy-vec s)))
+      (let [restm (second ar)
+            need (- (+ 1 (max (first ar) restm 0)) (count fixed))
+            head (if (< 0 need) (take need s) ())]
+        (if (or (< (count head) need) (< restm 0))
+          (apply f (into fixed head))
+          (let [all (into fixed head)]
+            (%call-rest f
+                        (subvec all 0 restm)
+                        (%cons-all (subvec all restm) (%lazy-skip s need)))))))))
 
 (defn %inst-nth
   ([x i] (-nth x i))

@@ -123,3 +123,53 @@ from the start.
   :x 2500
   (0 1) 2
   :d 3
+
+apply reads only the items that the function takes before its rest
+parameter, and one more. The rest parameter is then the lazy rest.
+
+  $ cat > test.clj <<'EOF'
+  > (prn (apply (fn [& a] (take 3 a)) (range)))
+  > (prn (apply (fn [x y & r] [x y (take 2 r)]) 7 (range)))
+  > (prn (apply (fn ([a] :one) ([a b & r] (first r))) (range)))
+  > (prn (apply (fn [a b c & r] [a b c (first r)]) 1 2 (range)))
+  > (prn (apply (fn [a b & r] [a b (first r)]) 1 2 3 4 (lazy-seq [5 6])))
+  > (prn (try (apply (fn [a b] a) (range)) (catch :default e (:error e))))
+  > (prn (take 5 (apply concat (repeat [1 2]))) (take 4 (apply concat (map (fn [x] [x x]) (range)))))
+  > (prn (apply (fn [& a] [(count a) (seq? a)]) (cons 1 (lazy-seq [2 3]))))
+  > (let [f apply] (prn (take 2 (f (fn [& a] a) (range)))))
+  > (prn (apply + (take 3 (range))) (apply max (lazy-seq [3 9 2])) (apply :k (lazy-seq [{:k 1}])))
+  > EOF
+  $ clozy test.clj
+  (0 1 2)
+  [7 0 (1 2)]
+  2
+  [1 2 0 1]
+  [1 2 3]
+  :ArityMismatch
+  (1 2 1 2 1) (0 0 1 1)
+  [3 true]
+  (0 1)
+  3 9 1
+
+The number of items that apply reads is the highest number of arguments before
+the rest parameter, and one more. A sequence that ends at that number, one
+before it, or after it gives the same call.
+
+  $ cat > test.clj <<'EOF'
+  > (def f (fn [x y & r] [x y (vec r)]))
+  > (prn (apply f (lazy-seq [1 2])) (apply f (lazy-seq [1 2 3])) (apply f (lazy-seq [1 2 3 4])))
+  > EOF
+  $ clozy test.clj
+  [1 2 []] [1 2 [3]] [1 2 [3 4]]
+
+A function without a rest parameter cannot take an infinite sequence. The
+call reads a few items, and raises ArityMismatch.
+
+  $ cat > test.clj <<'EOF'
+  > (apply (fn [a b] a) (range))
+  > EOF
+  $ clozy run test.clj
+  error: ArityMismatch
+    at %apply-lazy (core.clj:*) (glob)
+    at test.clj:1:1
+  [1]

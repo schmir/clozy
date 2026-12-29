@@ -1488,8 +1488,9 @@ fn isConstant(form: Form) bool {
 
 /// The functions of the prelude that have an instruction, besides print.
 const prelude_ops = [_]struct { []const u8, vm.Prelude }{
-    .{ "apply", .apply }, .{ "take!", .take },  .{ "put!", .put },        .{ "yield", .yield },
-    .{ "spawn", .spawn }, .{ "sleep", .sleep }, .{ "wait-fd", .wait_fd }, .{ "read-line", .read_line },
+    .{ "apply", .apply },        .{ "take!", .take },           .{ "put!", .put },        .{ "yield", .yield },
+    .{ "spawn", .spawn },        .{ "sleep", .sleep },          .{ "wait-fd", .wait_fd }, .{ "read-line", .read_line },
+    .{ "%fn-arity", .fn_arity }, .{ "%call-rest", .call_rest },
 };
 
 /// print and the others: the mode of sched.writeTry.
