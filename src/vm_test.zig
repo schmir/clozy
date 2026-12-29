@@ -725,3 +725,14 @@ test "the protocol bits match %flagged of core.clj" {
     }
     try std.testing.expectEqual(names.len, i);
 }
+
+test "the bitmap has a bit for each heap word and a size of whole words" {
+    const sizes = [_]usize{ 1, 63, 64, 65, 16777232, 16777272, 20000000, 20000008, 20000064, 20000100, 33554432 };
+    for (sizes) |max| {
+        const bytes = heap.bitmapBytes(max);
+        try std.testing.expectEqual(@as(usize, 0), bytes % 8);
+        // The bit of the last word of the heap is inside the bitmap.
+        const last_bit = (max - 1) / 8;
+        try std.testing.expect(last_bit / 8 < bytes);
+    }
+}

@@ -142,6 +142,13 @@ fn grow(to: usize) void {
     heap_limit = @min(heap_end, heap_base + max_heap);
 }
 
+/// The size of the bitmap for a heap of `max` bytes: one bit for each word,
+/// rounded up to whole words so that the mark stack and the heap base stay
+/// aligned to 8 bytes.
+pub fn bitmapBytes(max: usize) usize {
+    return align8((max + 63) / 64);
+}
+
 fn setup() void {
     ready = true;
     max_heap = std.math.clamp(@as(usize, @intCast(@min(host_heap_limit(), max_heap_limit))), min_heap_limit, max_heap_limit);
@@ -149,7 +156,7 @@ fn setup() void {
         min_threshold = defaultThreshold();
         threshold = @max(min_threshold, live_bytes);
     }
-    const bitmap_bytes = max_heap / 64;
+    const bitmap_bytes = bitmapBytes(max_heap);
     // The cells, the bitmap and the mark stack come after what the memory has
     // already (the host keeps the start of the region).
     cells = @ptrCast(@alignCast(memory.ptr(memory.size)));
