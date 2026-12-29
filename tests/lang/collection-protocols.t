@@ -267,3 +267,17 @@ has IPrint, V has both and W has none.
   W | str #<W> | str[] [#<W>] | pr-str #<W> | pr-str[] [#<W>] | println-str #<W> | fmt #<W> | join #<W> | str2 a#<W>
   W | print: #<W> | println[]: [#<W>]
   #<T> V-pr
+
+A keyword or symbol that is called indirectly uses ILookup, as in (:a x):
+
+  $ cat > test.clj <<'EOF'
+  > (deftype L []
+  >   ILookup
+  >   (-lookup [_ k] [:one k])
+  >   (-lookup [_ k d] [:two k d]))
+  > (prn (map :a [(sorted-map :a 1)]) ('a (sorted-map 'a 1)))
+  > (prn (map :a [(->L)]) (let [k :b] (k (->L) 0)) ('s (->L)))
+  > EOF
+  $ clozy run test.clj
+  (1) 1
+  ([:two :a nil]) [:two :b 0] [:two s nil]

@@ -227,6 +227,15 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
             for (0..call.n) |k| a[1 + k] = call.args[k];
             if (hookTarget(vm, get_hook)) |f| return hookCall(ip, fp, vm, f, a[0 .. 1 + call.n]);
         }
+        // A keyword or symbol called with an ILookup instance is get of the
+        // instance, as in the direct call (:a x).
+        if ((kind == L.Kind.keyword or kind == L.Kind.symbol) and call.n >= 1 and call.n <= 2 and protocolsOf(call.args[0]) & P.lookup != 0) {
+            var a: [3]Value = undefined;
+            a[0] = call.args[0];
+            a[1] = c;
+            if (call.n == 2) a[2] = call.args[1];
+            if (hookTarget(vm, get_hook)) |f| return hookCall(ip, fp, vm, f, a[0 .. 1 + call.n]);
+        }
         const get_id = comptime builtinNumber("get");
         const nth_id = comptime builtinNumber("nth");
         const getter: ?usize = if (kind == L.Kind.keyword or kind == L.Kind.symbol or kind == L.Kind.map or kind == L.Kind.set) get_id else if (kind == L.Kind.vector) nth_id else null;

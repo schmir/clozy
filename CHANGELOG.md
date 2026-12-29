@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix a keyword or symbol that is called indirectly, as in `(map :a xs)`. It
+  now looks up in a `sorted-map` or an `ILookup` instance, as `(:a x)` does.
+  Before, it gave nil.
 - Fix the order of the args of `recur`. An arg with a side effect now runs
   before the args to its right.
 - Fix `recur` in a `let` that shadows a name used in the loop test. The loop
