@@ -233,6 +233,7 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (getter) |id| {
             // A frame above the arguments: slot 0, then the arguments of get or nth.
             const frame = call.args + call.n;
+            if (@intFromPtr(frame + call.n + 2) > vm.limit) err.fatal("StackOverflow");
             if (kind == L.Kind.keyword or kind == L.Kind.symbol) {
                 if (call.n < 1 or call.n > 2) err.fatal("ArityMismatch");
                 frame[1] = call.args[0];
@@ -589,6 +590,7 @@ fn hookTarget(vm: *Vm, h: usize) ?Value {
 inline fn hookCall(ip: [*]const Ins, fp: [*]Value, vm: *Vm, f: Value, args: []const Value) Value {
     const p = protoOf(vm, ip) orelse err.fatal("Damaged");
     const frame = fp + p.nregs + header;
+    if (@intFromPtr(frame + args.len + 1) > vm.limit) err.fatal("StackOverflow");
     for (args, 0..) |x, k| frame[k] = x;
     return invoke(ip, fp, vm, f, frame, args.len);
 }
@@ -810,6 +812,7 @@ fn slow_call_rest(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     const call = vm.call;
     const f = &vm.fns[@intCast(word(call.c, 1).* & 0xffff_ffff)];
     const m = f.rest_min;
+    if (@intFromPtr(call.args + m + 1) > vm.limit) return @call(.always_tail, vm.slow.overflow, .{ ip, fp, vm });
     call.args[m] = if (call.rest != 0) call.rest else if (call.n > m) seq.listOfSlice(call.args[m..call.n]) else nil;
     const p = &vm.protos[f.rest_proto];
     if (@intFromPtr(call.args + p.nregs) > vm.limit) return @call(.always_tail, vm.slow.overflow, .{ ip, fp, vm });
@@ -838,6 +841,7 @@ fn slow_apply(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     const regs: usize = @intCast(i.x);
     const args = fp + i.b + regs + header;
     var n: usize = 0;
+    if (@intFromPtr(args + regs) > vm.limit) return @call(.always_tail, vm.slow.overflow, .{ ip, fp, vm });
     for (1..regs - 1) |k| {
         args[n] = fp[i.b + k];
         n += 1;
@@ -1588,6 +1592,7 @@ pub fn callSync(vm: *Vm, f: Value, args: []const Value) Outcome {
     if (heap.cells.limit != 0) vm.limit = memory.base + heap.cells.limit;
     if (vm.limit == 0) vm.limit = @intFromPtr(base) + (1 << 20);
     const fp = base + header;
+    if (@intFromPtr(fp + args.len + 1) > vm.limit) return .{ .thrown = errorValue("StackOverflow") };
     (fp - 3)[0] = 0;
     (fp - 2)[0] = 0;
     (fp - 1)[0] = f;
