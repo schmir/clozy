@@ -88,7 +88,10 @@
          s (seq coll)]
     (if (reduced? acc)
       (unreduced acc)
-      (if s (recur (f acc (first s)) (next s)) acc))))
+      (if s
+        (let [acc (f acc (first s))]
+          (if (reduced? acc) (unreduced acc) (recur acc (next s))))
+        acc))))
 
 ; reduce-seq for a vector, from the index start. It reads the vector by index,
 ; which is faster than a walk with first and next.

@@ -173,3 +173,16 @@ call reads a few items, and raises ArityMismatch.
     at %apply-lazy (core.clj:*) (glob)
     at test.clj:1:1
   [1]
+
+reduce stops at a reduced value before it reads the next element:
+
+  $ cat > test.clj <<'EOF'
+  > (defn boom [] (lazy-seq (cons 1 (lazy-seq (throw (ex-info "boom" {}))))))
+  > (prn (into [] (take 1) (boom)))
+  > (prn (transduce (take 1) conj [] (boom)))
+  > (prn (reduce (fn [a x] (reduced x)) 0 (boom)))
+  > EOF
+  $ clozy run test.clj
+  [1]
+  [1]
+  1

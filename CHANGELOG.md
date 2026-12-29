@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `reduce`, `transduce` and `into` on a lazy sequence. They read one
+  more element after the reduction had stopped.
 - Fix `sort` with a comparator that returns a float. It treated a float as
   true, so the order was wrong.
 - Fix a syntax-quoted list whose only items are empty splices, as in
