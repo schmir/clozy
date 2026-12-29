@@ -288,8 +288,11 @@ fn equalMaps(a: Value, b: Value) bool {
 pub const Out = struct {
     buf: [1024]u8 = undefined,
     len: usize = 0,
-    /// Where the bytes go when the buffer is full: a function that takes them.
-    sink: *const fn ([]const u8) void,
+    /// Where the bytes go when the buffer is full: a function that takes them
+    /// and the `ctx` of this Out. A sink must not use a global that a nested
+    /// print can change, because a throw skips the code that restores it.
+    sink: *const fn (?*anyopaque, []const u8) void,
+    ctx: ?*anyopaque = null,
 
     pub fn put(o: *Out, bytes: []const u8) void {
         var rest = bytes;
@@ -303,7 +306,7 @@ pub const Out = struct {
     }
 
     pub fn flush(o: *Out) void {
-        if (o.len > 0) o.sink(o.buf[0..o.len]);
+        if (o.len > 0) o.sink(o.ctx, o.buf[0..o.len]);
         o.len = 0;
     }
 };
@@ -476,7 +479,7 @@ fn printQuoted(out: *Out, bytes: []const u8) void {
 /// cuts back to where it started.
 var scratch: std.ArrayListUnmanaged(u8) = .empty;
 
-fn scratchSink(bytes: []const u8) void {
+fn scratchSink(_: ?*anyopaque, bytes: []const u8) void {
     scratch.appendSlice(std.heap.c_allocator, bytes) catch @import("err.zig").fatal("OutOfMemory");
 }
 

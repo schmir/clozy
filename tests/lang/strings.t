@@ -16,3 +16,32 @@ Functions of clojure.string, and format.
   a-b-c baa 2 3 olléh
   x|   42|7   |-0042|ff|"q" 12 nil -1 5
   true true false
+
+A print method that calls format or string/join does not disturb the outer
+format or join.
+
+  $ cat > nested-print.clj <<'EOF'
+  > (deftype Foo [x]
+  >   IPrint
+  >   (-print [_ _] (format "Foo(%s)" x)))
+  > (deftype Bar [xs]
+  >   Object
+  >   (toString [_] (string/join "+" xs)))
+  > (println (format "[%s]" (->Foo 42)))
+  > (println (string/join "," [(->Foo 1) (->Foo 2)]))
+  > (println (format "<%s|%s>" (->Bar [1 2]) (->Foo 3)))
+  > (println (format "%s" [(->Bar [1 2]) (->Foo 3)]))
+  > (deftype Inner [] IPrint (-print [_ _] (throw :boom)))
+  > (deftype Outer []
+  >   IPrint
+  >   (-print [_ _] (try (format "%s" (->Inner)) (catch _ "recovered"))))
+  > (println (format "[%s]" (->Outer)))
+  > (println (count (format "%s" [(->Outer) (apply str (repeat 2000 "a"))])))
+  > EOF
+  $ clozy run nested-print.clj
+  [Foo(42)]
+  Foo(1),Foo(2)
+  <1+2|Foo(3)>
+  [1+2 Foo(3)]
+  [recovered]
+  2012

@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `format` and `string/join` when a print method or `toString` calls
+  `format` or `string/join`. The outer call lost its text.
 - Fix a crash in `sort` when a `-compare` method runs the collector. The
   collector now keeps the objects that native code holds by host address.
 

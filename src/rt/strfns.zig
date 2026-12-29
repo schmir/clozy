@@ -60,16 +60,15 @@ fn text(x: Value) []const u8 {
 
 const charLen = utf8.charLen;
 
-// The Out sink for printing into a Buf.
-var sink_buf: ?*Buf = null;
-
-fn bufSink(bytes: []const u8) void {
-    sink_buf.?.append(bytes);
+// The Out sink for printing into a Buf. A print method can call format or
+// join, so the Buf is the context of the Out and not a global.
+fn bufSink(ctx: ?*anyopaque, bytes: []const u8) void {
+    const b: *Buf = @ptrCast(@alignCast(ctx.?));
+    b.append(bytes);
 }
 
 fn appendPrinted(b: *Buf, x: Value, readable: bool) void {
-    sink_buf = b;
-    var out: ops.Out = .{ .sink = bufSink };
+    var out: ops.Out = .{ .sink = bufSink, .ctx = b };
     ops.print(&out, x, readable);
     out.flush();
 }

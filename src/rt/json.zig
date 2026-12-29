@@ -708,11 +708,11 @@ const Entries = struct {
 var sink_dest: ?[*]u8 = null;
 var sink_len: usize = 0;
 
-fn countSink(bytes: []const u8) void {
+fn countSink(_: ?*anyopaque, bytes: []const u8) void {
     sink_len += bytes.len;
 }
 
-fn copySink(bytes: []const u8) void {
+fn copySink(_: ?*anyopaque, bytes: []const u8) void {
     @memcpy(sink_dest.?[sink_len..][0..bytes.len], bytes);
     sink_len += bytes.len;
 }
