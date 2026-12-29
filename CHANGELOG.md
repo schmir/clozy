@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `OutOfMemory` in a loop that calls a local function, a global that is
+  not a `defn`, a function with a rest parameter, or `read-line`. The loop
+  did not give the collector a chance to run.
 - Fix `reduce`, `transduce` and `into` on a lazy sequence. They read one
   more element after the reduction had stopped.
 - Fix `sort` with a comparator that returns a float. It treated a float as

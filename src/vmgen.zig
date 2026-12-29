@@ -641,7 +641,7 @@ pub const Gen = struct {
             try f.locals.append(g.arena, .{ .name = v[i].symbol, .reg = r });
         }
         var ctx: LoopCtx = .{ .first = first, .n = @intCast(v.len / 2), .head = try g.newLabel(f) };
-        for (args[1..]) |x| if (g.mayAlloc(x)) {
+        for (args[1..]) |x| if (try g.mayAlloc(f, x)) {
             ctx.may_alloc = true;
         };
         g.place(f, ctx.head);
@@ -1110,7 +1110,7 @@ pub const Gen = struct {
             n += 1;
         }
         f.fn_ctx = .{ .first = 0, .n = n, .head = try g.newLabel(&f) };
-        for (forms) |x| if (g.mayAlloc(x)) {
+        for (forms) |x| if (try g.mayAlloc(&f, x)) {
             f.fn_ctx.may_alloc = true;
         };
         if (f.fn_ctx.may_alloc) try g.emit(&f, .{ .h = vm.op_poll });
@@ -1198,13 +1198,23 @@ pub const Gen = struct {
     }
 
     /// True if the code of form allocates itself. A call of a function of
-    /// the program does not count: that function polls on its own.
-    fn mayAlloc(g: *Gen, form: Form) bool {
+    /// the program with a fixed arity does not count: that function polls on
+    /// its own. Any other call of a value may be a call of a builtin that
+    /// allocates, or of a function that takes a rest list.
+    fn mayAlloc(g: *Gen, f: *const Fn, form: Form) Error!bool {
+        var shadow: std.ArrayList([]const u8) = .empty;
+        return g.mayAllocIn(f, form, &shadow);
+    }
+
+    /// shadow has the names that the let and loop forms around form bind.
+    fn mayAllocIn(g: *Gen, f: *const Fn, form: Form, shadow: *std.ArrayList([]const u8)) Error!bool {
         switch (form) {
             .vector, .map, .set => return !isConstant(form),
             .list => |items| {
                 if (items.len == 0) return false;
                 var args = items[1..];
+                const saved = shadow.items.len;
+                defer shadow.items.len = saved;
                 if (items[0] == .symbol) {
                     const h = items[0].symbol;
                     // A caught throw has allocated its value (a runtime error is a map).
@@ -1213,17 +1223,25 @@ pub const Gen = struct {
                     if (eq(h, "let") or eq(h, "loop")) {
                         if (args.len == 0 or args[0] != .vector) return true;
                         const v = args[0].vector;
-                        var i: usize = 1;
-                        while (i < v.len) : (i += 2) if (g.mayAlloc(v[i])) return true;
+                        var i: usize = 0;
+                        while (i + 1 < v.len) : (i += 2) {
+                            if (try g.mayAllocIn(f, v[i + 1], shadow)) return true;
+                            if (v[i] == .symbol) try shadow.append(g.arena, v[i].symbol);
+                        }
                         args = args[1..];
-                    } else if (g.lookup(h) == null and builtinId(h) != null and !pureBuiltin(h)) {
+                    } else if (isBound(f, shadow.items, h)) {
+                        // A local can hold a builtin that allocates.
+                        return true;
+                    } else if (g.lookup(h)) |gl| {
+                        if (g.directProto(gl, args.len) == null) return true;
+                    } else if (eq(h, "read-line") or (builtinId(h) != null and !pureBuiltin(h))) {
                         return true;
                     }
                 } else if (items[0] != .keyword) {
                     // A call of a value can be a builtin that allocates.
                     return true;
                 }
-                for (args) |a| if (g.mayAlloc(a)) return true;
+                for (args) |a| if (try g.mayAllocIn(f, a, shadow)) return true;
                 return false;
             },
             else => return false,
@@ -1347,7 +1365,7 @@ pub const Gen = struct {
         var f: Fn = .{ .parent = null, .proto = proto, .caps = caps };
         _ = g.alloc(&f); // register 0: the argument of runMain
         f.fn_ctx = .{ .first = 0, .n = 0, .head = try g.newLabel(&f) };
-        for (body_forms.items) |x| if (g.mayAlloc(x)) {
+        for (body_forms.items) |x| if (try g.mayAlloc(&f, x)) {
             f.fn_ctx.may_alloc = true;
         };
         if (f.fn_ctx.may_alloc) try g.emit(&f, .{ .h = vm.op_poll });
@@ -1602,6 +1620,18 @@ const pure_builtins = blk: {
     for (list, 0..) |x, i| kvs[i] = .{x};
     break :blk std.StaticStringMap(void).initComptime(kvs);
 };
+
+/// True if name is a local of f or of a function around it, or is in shadow.
+fn isBound(f: *const Fn, shadow: []const []const u8, name: []const u8) bool {
+    for (shadow) |n| if (eq(n, name)) return true;
+    var p: ?*const Fn = f;
+    while (p) |x| : (p = x.parent) {
+        for (x.locals.items) |l| if (eq(l.name, name)) return true;
+        if (x.self_name) |n| if (eq(n, name)) return true;
+        for (x.caps.names.items) |n| if (eq(n, name)) return true;
+    }
+    return false;
+}
 
 fn eq(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);

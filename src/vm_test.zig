@@ -736,3 +736,36 @@ test "the bitmap has a bit for each heap word and a size of whole words" {
         try std.testing.expect(last_bit / 8 < bytes);
     }
 }
+
+/// True if the code of the program has a poll for the collector.
+fn hasPoll(src: []const u8) !bool {
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const forms = try reader.readAll(arena_state.allocator(), src);
+    try vmhost.init(.{ .args = &.{} });
+    const m = try vmrun.Machine.create(gpa);
+    defer m.destroy();
+    _ = m.compile(.{ .forms = forms }) orelse return error.CompileFailed;
+    for (m.gen.protos.items) |p| {
+        for (p.code[0..p.len]) |ins| if (ins.h == vm.op_poll) return true;
+    }
+    return false;
+}
+
+test "a loop polls when a call may allocate" {
+    // A value that is called can be a builtin that allocates.
+    try std.testing.expect(try hasPoll("(let [f list] (loop [x 0] (f x) (recur x)))"));
+    // A local that has the name of a pure builtin.
+    try std.testing.expect(try hasPoll("(let [not list] (loop [x 0] (not x) (recur x)))"));
+    try std.testing.expect(try hasPoll("(loop [x 0] (let [not list] (not x)) (recur x))"));
+    // A global that holds a builtin.
+    try std.testing.expect(try hasPoll("(def f list) (loop [x 0] (f x) (recur x))"));
+    // A function with a rest parameter: the call allocates the rest list.
+    try std.testing.expect(try hasPoll("(defn ignore [& xs] nil) (loop [x 0] (ignore 1 2 3) (recur x))"));
+    // A prelude op that allocates.
+    try std.testing.expect(try hasPoll("(loop [x 0] (read-line) (recur x))"));
+    // Pure builtins and a function of fixed arity need no poll.
+    try std.testing.expect(!try hasPoll("(loop [x 0] (not x) (recur x))"));
+    try std.testing.expect(!try hasPoll("(defn id [y] y) (loop [x 0] (id x) (recur x))"));
+}
