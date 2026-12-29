@@ -42,3 +42,37 @@ A let that shadows a loop variable around recur does not change the loop test:
   5
   5
   5
+
+The args of recur are computed from left to right:
+
+  $ cat > test.clj <<'EOF'
+  > (println (loop [a 1 b 2]
+  >   (if (= a 1)
+  >     (recur (do (println 1) 3) (do (println 2) a))
+  >     [a b])))
+  > (println (loop [a 1 b 2 n 0]
+  >   (if (< n 2)
+  >     (recur (do (print "x") b) (do (print "y") (+ a b)) (inc n))
+  >     [a b])))
+  > EOF
+  $ clozy run test.clj
+  1
+  2
+  [3 1]
+  xyxy[3 5]
+
+An = on an IEquiv instance runs program code, so recur keeps the order:
+
+  $ cat > test.clj <<'EOF'
+  > (defrecord R [x])
+  > (extend-protocol IEquiv R (-equiv [a b] (println "eq" (:x a) (:x b)) true))
+  > (def r (->R 9))
+  > (println (loop [a (->R 1) b (->R 2) n 0]
+  >   (if (< n 1)
+  >     (recur (= r (->R 3)) (= a (->R 4)) (inc n))
+  >     [a b])))
+  > EOF
+  $ clozy run test.clj
+  eq 9 3
+  eq 1 4
+  [true true]

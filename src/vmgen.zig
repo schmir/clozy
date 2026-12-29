@@ -681,6 +681,9 @@ pub const Gen = struct {
     /// An arg is computed straight into its variable when no arg that is
     /// not done yet reads that variable. When every pending arg is blocked,
     /// one goes to a temp; it is moved into its variable at the end.
+    ///
+    /// When an arg may have a side effect, the args are computed from left
+    /// to right. Then an arg that a later arg reads goes to a temp.
     fn recur(g: *Gen, f: *Fn, ctx: *LoopCtx, args: []const Form) Error!void {
         if (args.len != ctx.n) return g.fail("BadForm", .{});
         const save = f.top;
@@ -695,7 +698,24 @@ pub const Gen = struct {
             pending[j] = !(isSym(args[j], names[j]) and try g.localReg(f, args[j]) == reg);
             temp[j] = null;
         }
-        while (true) {
+        var ordered = false;
+        for (args) |a| if (!try g.pureForm(f, a)) {
+            ordered = true;
+        };
+        if (ordered) {
+            for (0..n) |j| {
+                if (!pending[j]) continue;
+                if (readByPending(args, names, pending, j)) {
+                    const tmp = g.alloc(f);
+                    try g.expr(f, args[j], tmp);
+                    temp[j] = tmp;
+                } else {
+                    try g.expr(f, args[j], ctx.first + @as(u16, @intCast(j)));
+                }
+                pending[j] = false;
+            }
+        }
+        while (!ordered) {
             var progress = false;
             var any = false;
             for (0..n) |j| {
@@ -747,6 +767,26 @@ pub const Gen = struct {
             }
         } else {
             try g.emitJump(f, .{ .h = vm.op_jmp }, ctx.head);
+        }
+    }
+
+    /// True if form has no side effect, so recur may compute it in any order.
+    fn pureForm(g: *Gen, f: *Fn, form: Form) Error!bool {
+        switch (form) {
+            .symbol, .nil, .bool, .int, .float, .string, .keyword => return true,
+            .vector => |items| {
+                for (items) |x| if (!try g.pureForm(f, x)) return false;
+                return true;
+            },
+            .list => |items| {
+                if (items.len == 0 or items[0] != .symbol) return false;
+                const h = items[0].symbol;
+                if (!try g.free(f, h)) return false;
+                if (!(pureBuiltin(h) or eq(h, "+") or eq(h, "-") or eq(h, "*") or eq(h, "inc") or eq(h, "dec"))) return false;
+                for (items[1..]) |x| if (!try g.pureForm(f, x)) return false;
+                return true;
+            },
+            else => return false,
         }
     }
 

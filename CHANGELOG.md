@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix the order of the args of `recur`. An arg with a side effect now runs
+  before the args to its right.
 - Fix `recur` in a `let` that shadows a name used in the loop test. The loop
   ended too early or ran too long.
 - Fix `format` and `string/join` when a print method or `toString` calls
