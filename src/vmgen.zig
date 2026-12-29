@@ -1544,13 +1544,15 @@ const builtin_ids = blk: {
     break :blk std.StaticStringMap(usize).initComptime(kvs);
 };
 
-/// Builtins that never allocate.
+/// Builtins that never allocate and never run program code. Arithmetic is not
+/// here: it allocates a float. first, count, get, nth, contains? and = can
+/// allocate a seq or run a hook, and so can map?, set? and seq?.
 fn pureBuiltin(name: []const u8) bool {
     return pure_builtins.has(name);
 }
 
 const pure_builtins = blk: {
-    const list = [_][]const u8{ "+", "-", "rem", "quot", "<", ">", "<=", ">=", "=", "==", "not", "get", "count", "nth", "contains?", "first", "identical?", "string?", "keyword?", "vector?", "map?", "number?", "fn?", "seq?", "int?", "set?", "symbol?", "float?" };
+    const list = [_][]const u8{ "<", ">", "<=", ">=", "==", "not", "identical?", "string?", "keyword?", "vector?", "number?", "fn?", "int?", "symbol?", "float?" };
     var kvs: [list.len]struct { []const u8 } = undefined;
     for (list, 0..) |x, i| kvs[i] = .{x};
     break :blk std.StaticStringMap(void).initComptime(kvs);
