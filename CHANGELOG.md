@@ -2,7 +2,7 @@
 
 All notable changes to clozy are in this file.
 
-## Unreleased
+## 0.1.0 - 2026-12-29
 
 - A map pattern takes the key-value pairs of a seq as a map, so
   `(fn [& {:keys [a]}] a)` works. A seq with one item is the map itself, as
@@ -94,7 +94,7 @@ All notable changes to clozy are in this file.
 - Output of a macro at compile time (`prn`, `println`) goes to standard
   error. Before, it was dropped.
 
-## 0.1.0 - 2026-12-15
+## 0.1.0-rc1 - 2026-12-15
 
 - A compiler for a Clojure-like language that runs programs on a register VM
   with tail-call threaded dispatch.
