@@ -952,7 +952,7 @@
 (defn sort
   ([coll] (seq-or-empty (%sort-vector (if (vector? coll) coll (vec coll)))))
   ([cmp coll]
-   (let [before? (fn [a b] (let [r (cmp a b)] (if (int? r) (< r 0) r)))]
+   (let [before? (fn [a b] (let [r (cmp a b)] (if (number? r) (< r 0) r)))]
      (seq-or-empty (merge-sort before? (vec coll))))))
 
 (defn sort-by

@@ -35,3 +35,15 @@ A -compare method that runs the collector must not corrupt the sort buffers.
   > EOF
   $ clozy run gc-compare.clj
   200 true
+
+A comparator can return a float of any sign:
+
+  $ cat > float-cmp.clj <<'EOF'
+  > (println (sort (fn [a b] (- a b)) [2.0 3.0 1.0 2.5]))
+  > (println (sort (fn [a b] (- b a)) [2.0 3.0 1.0]))
+  > (println (sort (fn [a b] (if (= a b) 0.0 (- a b))) [3 1 2 1]))
+  > EOF
+  $ clozy run float-cmp.clj
+  (1.0 2.0 2.5 3.0)
+  (3.0 2.0 1.0)
+  (1 1 2 3)

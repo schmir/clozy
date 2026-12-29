@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `sort` with a comparator that returns a float. It treated a float as
+  true, so the order was wrong.
 - Fix a syntax-quoted list whose only items are empty splices, as in
   `` `(~@xs) ``. It was nil and is now an empty list.
 - Fix a keyword or symbol that is called indirectly, as in `(map :a xs)`. It
