@@ -20,3 +20,18 @@ The default sort is stable, and sort-by computes each key once.
   [:a :b :c :d :e] [[2 :a] [1 :b] [2 :c] [1 :d] [2 :e]]
   (4 3 2 1) ([2 :a] [2 :c] [2 :e] [1 :b] [1 :d])
   :TypeMismatch
+
+A -compare method that runs the collector must not corrupt the sort buffers.
+
+  $ cat > gc-compare.clj <<'EOF'
+  > (deftype Box [n]
+  >   Comparable
+  >   (-compare [_ other]
+  >     (gc)
+  >     (vec (range 500))
+  >     (compare n (.-n other))))
+  > (def sorted (sort (mapv ->Box (reverse (range 200)))))
+  > (println (count sorted) (= (range 200) (map #(.-n %) sorted)))
+  > EOF
+  $ clozy run gc-compare.clj
+  200 true

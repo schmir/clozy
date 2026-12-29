@@ -1194,7 +1194,7 @@ const SortEntry = extern struct {
 };
 
 fn sortBuffer(len: usize) []SortEntry {
-    const object = v.newObjectRaw(v.Kind.vnode, len * 2);
+    const object = v.newObject(v.Kind.vnode, len * 2);
     const entries: [*]SortEntry = @ptrCast(v.word(@as(usize, @intCast(object)) + 8));
     return entries[0..len];
 }

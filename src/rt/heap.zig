@@ -411,10 +411,13 @@ pub fn markValue(v: u64) void {
     mark_len += 1;
 }
 
-/// Mark the object that has the word w, or that has the address w inside it.
+/// Mark the object that has the word raw, or that has the address raw inside it.
 /// A word of the native stack can be a pointer into an object, because the
-/// compiler may keep only that. Other words are not objects.
-fn markNativeWord(w: u64) void {
+/// compiler may keep only that. The pointer is an offset in linear memory or
+/// a host address (`memory.base` plus an offset). Other words are not objects.
+fn markNativeWord(raw: u64) void {
+    var w = raw;
+    if (w >= memory.base + heap_base and w < memory.base + heap_top) w -= memory.base;
     if (w < heap_base or w >= heap_top) return;
     // The nearest start bit at or before w.
     var i: usize = (@as(usize, @intCast(w)) - heap_base) >> 3;

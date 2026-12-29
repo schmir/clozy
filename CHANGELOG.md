@@ -2,6 +2,11 @@
 
 All notable changes to clozy are in this file.
 
+## Unreleased
+
+- Fix a crash in `sort` when a `-compare` method runs the collector. The
+  collector now keeps the objects that native code holds by host address.
+
 ## 0.1.0 - 2026-12-29
 
 - A map pattern takes the key-value pairs of a seq as a map, so
