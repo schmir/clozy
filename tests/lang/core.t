@@ -25,3 +25,20 @@ Core macros and functions.
   > EOF
   $ clozy run test.clj
   (2 3 4) (1 3 5 7 9) (3 2 1) (1 2)
+
+A let that shadows a loop variable around recur does not change the loop test:
+
+  $ cat > test.clj <<'EOF'
+  > (println (loop [i 0] (if (< i 5) (let [j i i 100] (recur (inc j))) i)))
+  > (println (loop [i 0] (if (< i 5) (let [j i < >] (recur (inc j))) i)))
+  > (defn f [i] (if (< i 5) (let [j i i 100] (recur (inc j))) i))
+  > (println (f 0))
+  > (println (loop [i 0] (if (= i 5) i (let [j i i 100] (recur (inc j))))))
+  > (println (loop [i 0] (if (> 5 i) (let [j i i 100] (recur (inc j))) i)))
+  > EOF
+  $ clozy run test.clj
+  5
+  5
+  5
+  5
+  5

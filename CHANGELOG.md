@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `recur` in a `let` that shadows a name used in the loop test. The loop
+  ended too early or ran too long.
 - Fix `format` and `string/join` when a print method or `toString` calls
   `format` or `string/join`. The outer call lost its text.
 - Fix a crash in `sort` when a `-compare` method runs the collector. The

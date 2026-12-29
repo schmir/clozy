@@ -47,7 +47,7 @@ const LoopCtx = struct {
     /// Set when the body is (if cond ...) and cond is a cheap test. Then a
     /// recur tests cond itself and jumps into the right branch, so the loop
     /// has no extra jump back to the test.
-    inv: ?struct { cond: Form, then_l: usize, else_l: usize } = null,
+    inv: ?struct { cond: Form, then_l: usize, else_l: usize, n_locals: usize } = null,
     in_then: bool = false,
     /// The body allocates, so a recur polls the collector.
     may_alloc: bool = false,
@@ -662,7 +662,7 @@ pub const Gen = struct {
         if (forms.len == 1 and isCallOf(forms[0], "if") and try g.free(f, "if")) {
             const args = forms[0].list[1..];
             if ((args.len == 2 or args.len == 3) and try g.cheapCond(f, args[0])) {
-                ctx.inv = .{ .cond = args[0], .then_l = try g.newLabel(f), .else_l = try g.newLabel(f) };
+                ctx.inv = .{ .cond = args[0], .then_l = try g.newLabel(f), .else_l = try g.newLabel(f), .n_locals = f.locals.items.len };
                 try g.condJump(f, args[0], false, ctx.inv.?.else_l);
                 g.place(f, ctx.inv.?.then_l);
                 ctx.in_then = true;
@@ -733,6 +733,11 @@ pub const Gen = struct {
         // The register operand is set to the size of the frame at the end.
         if (ctx.may_alloc) try g.emit(f, .{ .h = vm.op_poll });
         if (ctx.inv) |inv| {
+            // The cond is read in the scope of the loop, not in the scope of
+            // a let that shadows its names around this recur.
+            const inner_locals = f.locals.items.len;
+            f.locals.items.len = inv.n_locals;
+            defer f.locals.items.len = inner_locals;
             if (ctx.in_then) {
                 try g.condJump(f, inv.cond, true, inv.then_l);
                 try g.emitJump(f, .{ .h = vm.op_jmp }, inv.else_l);
