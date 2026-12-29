@@ -52,6 +52,10 @@ Build a standalone executable for another platform with:
 clozy build hello.clj --target freebsd-arm64 -o hello
 ```
 
+`--target` takes one of these platforms: `linux-x86_64`, `linux-aarch64`,
+`macos-arm64`, `macos-x86_64`, `freebsd-arm64`, `freebsd-amd64`,
+`openbsd-arm64` and `openbsd-amd64`.
+
 ## License
 
 clozy is licensed under the Eclipse Public License 1.0. See `LICENSE`. Some
