@@ -990,8 +990,8 @@ fn waitPid(args: []const Value) Error!Value {
 fn kill(args: []const Value) Error!Value {
     if (args.len != 2) return error.ArityMismatch;
     if (args[0] != .int or args[1] != .int) return error.TypeMismatch;
-    const child_pid: c_int = @intCast(args[0].int);
-    const sig: c_int = @intCast(args[1].int);
+    const child_pid = std.math.cast(c_int, args[0].int) orelse return error.TypeMismatch;
+    const sig = std.math.cast(c_int, args[1].int) orelse return error.TypeMismatch;
     if (posix_c.kill(child_pid, sig) != 0) return .{ .bool = false };
     return .{ .bool = true };
 }

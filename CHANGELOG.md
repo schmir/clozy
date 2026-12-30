@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `os/kill` with a pid or a signal that is too big for a C int. It
+  crashed. It now raises `:TypeMismatch`.
 - Fix `format` with a width or a precision that is too big for a number. It
   crashed. It now raises `:Overflow`.
 - Fix `set-gc-threshold` with a negative number. It crashed. It now raises

@@ -43,3 +43,13 @@ take that for a deadlock.
   $ cat out
   ready
   term
+
+A pid or a signal that does not fit in a C int is an error.
+
+  $ cat > kill-range.clj <<'EOF'
+  > (doseq [args [[3000000000 15] [(os/pid) 3000000000]]]
+  >   (println (try (apply os/kill args) (catch :default e (:error e)))))
+  > EOF
+  $ clozy run kill-range.clj
+  :TypeMismatch
+  :TypeMismatch
