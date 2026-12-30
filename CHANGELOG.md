@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix a local called `set`, `throw` or `recur`. It hid the function or the
+  form that the expander wrote for `` `#{~@xs} ``, for an unsupported form
+  such as `#'x`, and for `recur`.
 - Fix map destructuring. A key expression, as in `{x (-> :a)}`, is now
   expanded, so it can use a macro or a global of the namespace. A qualified
   name in `:keys`, `:strs` or `:syms` binds its name part, so

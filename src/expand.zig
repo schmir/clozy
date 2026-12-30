@@ -162,8 +162,8 @@ const written_names = [_][]const u8{
     "do",            "if",           "def",              "def-",             "defn",            "try",
     "atom",          "deref",        "extend",           "%new-protocol",    "%proto-lookup",   "%make-type",
     "%new-instance", "%new-reify",   "%init-reify-type", "%field-get-idx",   "%field-set-idx!", "%field-get",
-    "%field-set!",   "%map->record", "%record-extend!",  "%destructure-map", "seq?",
-    "apply",
+    "%field-set!",   "%map->record", "%record-extend!",  "%destructure-map", "seq?",            "apply",
+    "set",           "throw",        "recur",
 };
 
 pub const Expander = struct {
@@ -308,7 +308,8 @@ pub const Expander = struct {
             .{ .keyword = "error" },   .{ .keyword = "Unsupported" },
             .{ .keyword = "message" }, .{ .string = message },
         });
-        return e.expand(try e.call("throw", &.{.{ .map = items }}));
+        // The map is constant and is not expanded again, so a local called throw cannot hide the call.
+        return e.call("throw", &.{.{ .map = items }});
     }
 
     /// The form with each ::kw as :ns/kw, where ns is the current namespace,

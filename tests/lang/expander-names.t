@@ -66,3 +66,28 @@ let or loop can be called when the arguments are not those of the form.
   [1 2 3 4 5]
   (1 3)
   2 3 2
+
+A local called set or throw does not hide the function that the expander
+wrote for a set with a splice or for an unsupported form.
+
+  $ cat > test.clj <<'EOF'
+  > (println (let [set (fn [_] :hijacked) xs [1 2]] `#{~@xs}))
+  > (println (let [throw (fn [_] :hijacked)] (try (var x) (catch :default e (:error e)))))
+  > (println (let [set conj throw (fn [x] [:mine x])] [(set #{1} 2) (throw 1)]))
+  > EOF
+  $ clozy run test.clj
+  #{1 2}
+  :Unsupported
+  [#{1 2} [:mine 1]]
+
+A local called recur does not hide the recur form.
+
+  $ cat > test.clj <<'EOF'
+  > (println (let [recur 1] (loop [i 0] (if (< i 3) (recur (inc i)) i))))
+  > (println ((fn f [recur n] (if (< n 3) (recur 1 (inc n)) n)) 1 0))
+  > (println (loop [recur 1 i 0] (if (< i 3) (recur recur (inc i)) i)))
+  > EOF
+  $ clozy run test.clj
+  3
+  3
+  3
