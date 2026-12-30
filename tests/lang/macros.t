@@ -34,3 +34,20 @@ A syntax-quoted list with an empty splice is an empty list, not nil:
   $ clozy run test.clj
   () (1) (2) false false
   (3 4)
+
+A top-level do keeps its other forms when it defines a macro:
+
+  $ cat > test.clj <<'EOF'
+  > (do
+  >   (defmacro m [x] `(+ ~x 1))
+  >   (def y (m 41)))
+  > (println y)
+  > (defmacro both [] `(do (defmacro inner [] 5) (def z (inner))))
+  > (both)
+  > (println z)
+  > (do (def a 1) (defmacro dm [] 7) (def b (dm)) (println a b))
+  > EOF
+  $ clozy run test.clj
+  42
+  5
+  1 7

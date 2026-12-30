@@ -1078,9 +1078,8 @@ pub const Expander = struct {
             if (eq(head, "ns")) return e.nsForm(form.list[1..]);
             if (eq(head, "require")) return e.requireForm(form.list[1..]);
         }
-        const before = e.macros.count();
         const expanded = try e.expand(form);
-        if (e.macros.count() != before or expanded == .nil) return;
+        if (expanded == .nil) return;
         try e.appendTop(expanded);
     }
 

@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix a top-level `do`, or a macro expansion, that defines a macro. The
+  other forms in it were lost.
 - Fix `wait-fd` with a bad argument. A caught error left the thread waiting,
   so a later `take!` could return too early. A number that does not fit in a
   C int now raises `:TypeMismatch`, where it crashed.
