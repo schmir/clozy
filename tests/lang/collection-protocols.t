@@ -281,3 +281,13 @@ A keyword or symbol that is called indirectly uses ILookup, as in (:a x):
   $ clozy run test.clj
   (1) 1
   ([:two :a nil]) [:two :b 0] [:two s nil]
+
+apply called through a value keeps the function when the last argument is a
+Seqable instance:
+
+  $ cat > test.clj <<'EOF'
+  > (def ap (identity apply))
+  > (println (ap + 1 (sorted-set 2 3)) (ap + (sorted-set 2 3)) (ap str 1 2 (sorted-set 3 4)))
+  > EOF
+  $ clozy run test.clj
+  6 5 1234

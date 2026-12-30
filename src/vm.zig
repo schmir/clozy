@@ -724,15 +724,17 @@ fn slow_call_prelude(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     const r: Value = switch (which) {
         .apply => {
             if (call.n < 2) err.fatal("ArityMismatch");
+            // An instance takes over with all the arguments, so this comes
+            // before the arguments move.
+            if (protocolsOf(a[call.n - 1]) & P.seqable != 0) {
+                if (globalByName(vm, "%inst-apply")) |h| return hookCall(ip, fp, vm, h, a[0..call.n]);
+            }
             // The fixed arguments move down by one; the items of the last follow.
             const f = a[0];
             var n: usize = 0;
             for (1..call.n - 1) |k| {
                 a[n] = a[k];
                 n += 1;
-            }
-            if (protocolsOf(a[call.n - 1]) & P.seqable != 0) {
-                if (globalByName(vm, "%inst-apply")) |h| return hookCall(ip, fp, vm, h, a[0..call.n]);
             }
             var it = seq.seqOf(a[call.n - 1]);
             while (it != nil) : (it = seq.next(it)) {

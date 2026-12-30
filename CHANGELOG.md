@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `apply` called through a value, as in
+  `((identity apply) + 1 (sorted-set 2 3))`. The function was lost when the
+  last argument was a `sorted-set` or another `Seqable` instance.
 - Fix `os/kill` with a pid or a signal that is too big for a C int. It
   crashed. It now raises `:TypeMismatch`.
 - Fix `format` with a width or a precision that is too big for a number. It
