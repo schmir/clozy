@@ -2,7 +2,7 @@
 
 All notable changes to clozy are in this file.
 
-## Unreleased
+## 0.1.0-rc3 - 2026-12-31
 
 - Replace the built-in `string/` namespace with the embedded
   `clojure.string` library (`src/string.clj`, ADR 0019). Require it with
@@ -92,9 +92,6 @@ All notable changes to clozy are in this file.
   `format` or `string/join`. The outer call lost its text.
 - Fix a crash in `sort` when a `-compare` method runs the collector. The
   collector now keeps the objects that native code holds by host address.
-
-## 0.1.0 - 2026-12-29
-
 - A map pattern takes the key-value pairs of a seq as a map, so
   `(fn [& {:keys [a]}] a)` works. A seq with one item is the map itself, as
   in Clojure 1.11. `{:as m}` on a rest parameter gives the map.
