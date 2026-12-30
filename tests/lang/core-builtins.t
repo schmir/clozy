@@ -177,3 +177,13 @@ The other threads go on, also in a packed program.
   $ ./spawn
   thread 1: not a function of no arguments
   after
+
+A negative threshold for the collector is an error.
+
+  $ cat > threshold.clj <<'EOF'
+  > (set-gc-threshold -1)
+  > EOF
+  $ clozy run threshold.clj
+  error: TypeMismatch
+    at threshold.clj:1:1
+  [1]

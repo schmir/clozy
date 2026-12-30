@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `set-gc-threshold` with a negative number. It crashed. It now raises
+  `:TypeMismatch`.
 - A local with the name of a core form, such as `let`, `if` or `fn`, no
   longer hides the form in destructuring and in macros like `when`. As in
   Clojure, a local called `if`, `do`, `quote`, `def`, `try`, `new`, `set!`,

@@ -1022,7 +1022,9 @@ fn bLiveBytes(fp: u32) callconv(.c) Value {
 
 fn bGcThreshold(fp: u32) callconv(.c) Value {
     need(1);
-    heap.setThreshold(@intCast(number(arg(fp, 0))));
+    const n = number(arg(fp, 0));
+    if (n < 0) fatal("TypeMismatch");
+    heap.setThreshold(@intCast(n));
     return nil;
 }
 
