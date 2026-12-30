@@ -199,6 +199,8 @@ pub const Expander = struct {
     macros: std.StringHashMapUnmanaged(void) = .empty,
     /// The full names of the definitions that are expanded so far. `resolve` finds them.
     globals: std.StringHashMapUnmanaged(void) = .empty,
+    /// The names that the program defines in the plain namespace. The core library has none.
+    program_globals: std.StringHashMapUnmanaged(void) = .empty,
     /// The record types by full name, with the number of their own fields (ADR 0024).
     records: std.StringHashMapUnmanaged(usize) = .empty,
     gensym_counter: usize = 0,
@@ -410,12 +412,13 @@ pub const Expander = struct {
     /// Makes `name` a local from now on. Gives the name that the output uses for it.
     fn bindLocal(e: *Expander, name: []const u8) Error![]const u8 {
         var renamed = name;
+        // The output writes the name of a global as it is, so a local of that name
+        // gets another name there.
+        var rename = e.isGlobalName(name);
         for (written_names) |written| {
-            if (eq(name, written)) {
-                renamed = try e.gensymName(name);
-                break;
-            }
+            if (eq(name, written)) rename = true;
         }
+        if (rename) renamed = try e.gensymName(name);
         try e.locals.append(e.arena, .{ .name = name, .renamed = renamed });
         return renamed;
     }
@@ -537,7 +540,24 @@ pub const Expander = struct {
         const cur = e.current;
         if (!cur.plain and cur.defs.contains(s)) return e.qualified(cur, s);
         if (cur.refers.get(s)) |full| return full;
+        // The name of a global means the same where the macro is used, unless that namespace
+        // has its own definition of the name. The prefix says that the plain global is meant.
+        // In a macro of another namespace a global of the program stays plain. The namespace
+        // where the macro is used finds it, as it does for any name that is not core. A
+        // binder gets the prefix too, so it still matches its uses. Code that takes a name
+        // as text (definitions, fields, methods, :keys) drops the prefix.
+        if (e.isGlobalName(s) and (cur.plain or !e.program_globals.contains(s))) {
+            return std.fmt.allocPrint(e.arena, "{s}{s}", .{ core_prefix, s });
+        }
         return s;
+    }
+
+    fn isGlobalName(e: *Expander, s: []const u8) bool {
+        // apply is a function of the code generator, so no list has it.
+        if (eq(s, "apply") or e.globals.contains(s) or e.macros.contains(s)) return true;
+        for (native_names) |n| if (eq(n, s)) return true;
+        for (host_ops) |op| if (eq(op.program, s)) return true;
+        return false;
     }
 
     fn getOrCreateNamespace(e: *Expander, name: []const u8) Error!*Namespace {
@@ -1329,14 +1349,17 @@ pub const Expander = struct {
                         if (value != .vector) return error.BadForm;
                         for (value.vector) |name| {
                             if (name != .symbol) return error.BadForm;
+                            // The prefix of a syntax-quote is not part of the key.
+                            const plain = plainName(name.symbol);
                             const lookup: Form = if (isKeyword(key, "keys"))
-                                .{ .keyword = name.symbol }
+                                .{ .keyword = plain }
                             else if (isKeyword(key, "strs"))
-                                .{ .string = name.symbol }
+                                .{ .string = plain }
                             else
                                 try e.call("quote", &.{name});
                             // As in Clojure, foo/bar looks up foo/bar and binds bar.
-                            const local: Form = .{ .symbol = unqualified(name.symbol) };
+                            // A name with the prefix stays whole, so the uses in the macro find it.
+                            const local: Form = if (plain.ptr != name.symbol.ptr) name else .{ .symbol = unqualified(name.symbol) };
                             try e.bindPattern(local, try e.getForm(g, lookup, defaultFor(defaults, local.symbol)), out);
                         }
                     } else {
@@ -1347,6 +1370,14 @@ pub const Expander = struct {
             },
             else => return error.BadForm,
         }
+    }
+
+    const core_prefix = "clojure.core/";
+
+    /// The name without the prefix that a syntax-quote writes for a core global.
+    fn plainName(name: []const u8) []const u8 {
+        if (std.mem.startsWith(u8, name, core_prefix) and name.len > core_prefix.len) return name[core_prefix.len..];
+        return name;
     }
 
     /// The name part of a symbol: bar for foo/bar. The symbol / is a name.
@@ -1572,13 +1603,15 @@ pub const Expander = struct {
 
     /// Record a definition of the current namespace. The scan of a file finds the
     /// top-level ones first. This finds the ones that a macro writes.
-    fn define(e: *Expander, short: []const u8, private: bool) Error![]const u8 {
+    fn define(e: *Expander, quoted: []const u8, private: bool) Error![]const u8 {
+        const short = plainName(quoted);
         if (!e.current.plain) {
             const entry = try e.current.defs.getOrPut(e.arena, short);
             if (!entry.found_existing) entry.value_ptr.* = private;
         }
         const name = try e.qualified(e.current, short);
         try e.globals.put(e.arena, name, {});
+        if (e.core_done and e.current.plain) try e.program_globals.put(e.arena, name, {});
         return name;
     }
 
@@ -1688,7 +1721,7 @@ pub const Expander = struct {
                 e.diag("defprotocol method must be (name [this ...] ...)", .{});
                 return error.BadForm;
             }
-            const m_short = item.list[0].symbol;
+            const m_short = plainName(item.list[0].symbol);
             var sigs = item.list[1..];
             if (sigs.len > 0 and sigs[sigs.len - 1] == .string) sigs = sigs[0 .. sigs.len - 1];
             if (sigs.len == 0) {
@@ -1811,7 +1844,7 @@ pub const Expander = struct {
                     e.diag("invalid protocol method implementation", .{});
                     return error.BadForm;
                 }
-                const mname = m[0].symbol;
+                const mname = plainName(m[0].symbol);
                 const params = m[1].vector;
                 for (params) |p| {
                     if (p == .symbol and eq(p.symbol, "&")) {
@@ -1988,9 +2021,9 @@ pub const Expander = struct {
             var fname: []const u8 = undefined;
             var mutable = false;
             if (rf == .symbol) {
-                fname = rf.symbol;
+                fname = plainName(rf.symbol);
             } else if (rf == .list and rf.list.len == 2 and rf.list[0] == .symbol and eq(rf.list[0].symbol, "%mutable") and rf.list[1] == .symbol) {
-                fname = rf.list[1].symbol;
+                fname = plainName(rf.list[1].symbol);
                 mutable = true;
                 mut_mask |= (@as(i64, 1) << @intCast(idx));
             } else {
@@ -2230,7 +2263,7 @@ pub const Expander = struct {
         @memcpy(inner[1..], args[1..]);
         const wrapper = [_]Form{
             .{ .vector = &.{ .{ .symbol = "&form" }, .{ .symbol = "&env" }, .{ .symbol = "&" }, .{ .symbol = "%macro-args" } } },
-            .{ .list = &.{ .{ .symbol = "apply" }, .{ .list = inner }, .{ .symbol = "%macro-args" } } },
+            .{ .list = &.{ .{ .symbol = "clojure.core/apply" }, .{ .list = inner }, .{ .symbol = "%macro-args" } } },
         };
         const saved_macro = e.in_defmacro;
         e.in_defmacro = true;

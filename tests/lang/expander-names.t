@@ -91,3 +91,79 @@ A local called recur does not hide the recur form.
   3
   3
   3
+
+A definition of another namespace does not hide a core function that a macro
+writes. The macros of the core library and the macros of the program keep
+their meaning.
+
+  $ cat > other-ns.clj <<'EOF'
+  > (defn helper [x] (* 2 x))
+  > (defmacro dbl [x] `(helper ~x))
+  > (ns my.app)
+  > (defn apply [& _] :mine)
+  > (defn map [& _] :mine)
+  > (defn helper [x] :mine)
+  > (defmacro twice [x] `(do ~x ~x))
+  > (println (for [x [1 2]] (inc x)) (twice 5) (dbl 4) (helper 4))
+  > (println (letfn [(g [] 1)] (g)))
+  > EOF
+  $ clozy run other-ns.clj
+  (2 3) 5 8 :mine
+  1
+
+A local called like a global does not hide it in the code that letfn writes.
+
+  $ cat > letfn-names.clj <<'EOF'
+  > (println (letfn [(reset! [x] x) (f [] 1)] (reset! 1)))
+  > (println (letfn [(apply [x] x) (deref [x] x)] [(apply 1) (deref 2)]))
+  > EOF
+  $ clozy run letfn-names.clj
+  1
+  [1 2]
+
+A macro can write a binder, a field, a method or a definition with the name of
+a core function.
+
+  $ cat > global-named.clj <<'EOF'
+  > (defprotocol Sh (area [s]))
+  > (defmacro m1 [] `(reify Sh (area [this] 1)))
+  > (defmacro m2 [n] `(deftype ~n [] Sh (area [this] 2)))
+  > (defmacro m3 [n] `(defrecord ~n [name type]))
+  > (defmacro m4 [] `(let [{:keys [name] :or {name 9}} {}] name))
+  > (defmacro m5 [] `(do (defn name [x] 5) (name 1)))
+  > (defmacro m6 [] `(let [first 7] first))
+  > (defmacro m7 [] `(do (defprotocol P (name [x])) (extend-type Long P (name [x] 1)) (name 1)))
+  > (defmacro m8 [] `(let [{:syms [first]} (quote {first 1})] first))
+  > (m2 T)
+  > (m3 Person)
+  > (println (area (m1)) (area (T.)) (:name (map->Person {:name "a"})))
+  > (println (m4) (m5) (m6) (m7) (m8))
+  > EOF
+  $ clozy run global-named.clj
+  1 2 a
+  9 5 7 1 1
+
+A macro of another namespace keeps the core function that it writes.
+
+  $ cat > macro-ns.clj <<'EOF'
+  > (ns a)
+  > (defmacro m [] `(map inc [1 2]))
+  > (ns b)
+  > (defn map [f c] :mine)
+  > (println (a/m))
+  > EOF
+  $ clozy run macro-ns.clj
+  (2 3)
+
+A macro of another namespace does not take a global of the user namespace.
+
+  $ cat > forward-ref.clj <<'EOF'
+  > (defn helper [x] [:user x])
+  > (ns a)
+  > (defmacro defh [n] `(defn ~n [x] [:a x]))
+  > (defmacro m1 [] `(helper 1))
+  > (defh helper)
+  > (println (m1))
+  > EOF
+  $ clozy run forward-ref.clj
+  [:a 1]

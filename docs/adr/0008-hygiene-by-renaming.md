@@ -13,9 +13,15 @@ every `__auto` symbol introduced by the macro gets a fresh counter suffix—
 leaving alone any `__auto` symbols passed in through arguments—so separate
 uses of a macro never collide.
 
-Syntax-quote qualifies a symbol only when it refers to a definition in a
-named namespace (`ns/name`); core names stay plain because core definitions
-live in plain globals (ADR 0007).
+Syntax-quote qualifies a symbol that refers to a definition in a named
+namespace (`ns/name`). A core name gets the prefix `clojure.core/`, which
+means the plain global (ADR 0007), so a definition of the same name in the
+namespace where the macro is used cannot hide it. The same holds for a
+global that the program defines in the plain namespace, in a macro of the
+plain namespace. In a macro of another namespace, such a global stays plain.
+A binder gets the prefix too, so it still matches its uses. Code that takes
+a name as text, such as a definition, a record field or a protocol method,
+drops the prefix.
 
 ## Consequences
 

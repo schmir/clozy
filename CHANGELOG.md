@@ -4,6 +4,15 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix a macro that is used in another namespace, or where a local has the
+  name of a global. A definition of `map` or `apply` in the namespace, or a
+  local function called `reset!` in `letfn`, hid the function that the macro
+  wrote (`for`, `letfn`, `defmacro` and the macros of the program). A
+  syntax-quote now writes `clojure.core/map` for a core name, as Clojure
+  does, so `(= `first
+  'first)`is false. A local that has the name of a global gets another name in the output, so a stack trace can show`first__12`.
+  A macro of another namespace still sees a core name that the program
+  redefines in the user namespace.
 - Fix `(:require [clojure.string :refer :all])` and `(:use clojure.string)`.
   They imported no names.
 - Fix a local called `set`, `throw` or `recur`. It hid the function or the
