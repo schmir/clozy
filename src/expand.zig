@@ -287,17 +287,26 @@ pub const Expander = struct {
     fn topAll(e: *Expander, file: []const u8, src: []const u8, forms: []const Form, starts: ?[]const usize) Error!void {
         const saved = e.at;
         defer e.at = saved;
+        // The namespace of an ns form is ready for a later ns form, or a later require, to use it.
+        var last_ns: ?*Namespace = null;
         for (forms, 0..) |f, i| {
             e.at = if (starts) |s| .{ .file = file, .src = src, .pos = s[i] } else null;
             const resolved = e.autoKeywords(f) catch |err| {
                 if (e.where == null) e.where = e.at;
                 return err;
             };
+            const is_ns = resolved == .list and isCall(resolved.list, "ns");
+            if (is_ns) {
+                if (last_ns) |prev| prev.state = .loaded;
+                last_ns = null;
+            }
             e.top(resolved) catch |err| {
                 if (e.where == null) e.where = e.at;
                 return err;
             };
+            if (is_ns and e.current.state == .loading) last_ns = e.current;
         }
+        if (last_ns) |prev| prev.state = .loaded;
     }
 
     // Helpers

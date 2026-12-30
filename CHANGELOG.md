@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix a file with two `ns` forms where the second requires the first. It
+  failed with `ImportCycle`. So did a later require of the last namespace of
+  a library file.
 - Fix a macro that is used in another namespace, or where a local has the
   name of a global. A definition of `map` or `apply` in the namespace, or a
   local function called `reset!` in `letfn`, hid the function that the macro

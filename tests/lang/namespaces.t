@@ -30,3 +30,61 @@ used, so later forms of that namespace find it.
   $ printf '(ns app.made (:require [mk.gen :refer [mkfn]]))\n(mkfn made)\n(println (made) (app.made/made))\n' > made.clj
   $ clozy run -I lib made.clj
   42 42
+
+A later ns form of the same file can require an earlier one.
+
+  $ cat > two-ns.clj <<'EOF'
+  > (ns app.util)
+  > (defn helper [] 42)
+  > (ns app.main (:require [app.util :as u]))
+  > (println (u/helper))
+  > EOF
+  $ clozy run two-ns.clj
+  42
+
+A real cycle between files is still found, and so is a namespace that requires
+itself.
+
+  $ mkdir -p cyc
+  $ cat > cyc/p.clj <<'EOF'
+  > (ns cyc.p (:require [cyc.q]))
+  > EOF
+  $ cat > cyc/q.clj <<'EOF'
+  > (ns cyc.q (:require [cyc.p]))
+  > EOF
+  $ cat > cyc-main.clj <<'EOF'
+  > (ns a)
+  > (ns b (:require [cyc.p]))
+  > EOF
+  $ clozy run cyc-main.clj 2>&1 | head -1
+  compile error: cyc/q.clj:1:21: ImportCycle: namespace cyc.p requires itself
+  $ cat > self.clj <<'EOF'
+  > (ns self (:require [self]))
+  > EOF
+  $ clozy run self.clj 2>&1 | head -1
+  compile error: self.clj:1:20: ImportCycle: namespace self requires itself
+
+The same namespace twice, and a later require of the last namespace of a
+library.
+
+  $ cat > twice.clj <<'EOF'
+  > (ns twice)
+  > (def x 1)
+  > (ns twice (:require [twice]))
+  > (println :ok)
+  > EOF
+  $ clozy run twice.clj
+  :ok
+  $ cat > lib2.clj <<'EOF'
+  > (ns lib2)
+  > (def y 1)
+  > (ns lib2.x)
+  > (def z 2)
+  > EOF
+  $ cat > app2.clj <<'EOF'
+  > (ns app2 (:require [lib2]))
+  > (require '[lib2.x :as x])
+  > (println x/z)
+  > EOF
+  $ clozy run app2.clj
+  2
