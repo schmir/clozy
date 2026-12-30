@@ -265,3 +265,21 @@ session goes on.
   #<type B>
   error: x
   :next
+
+A form that fails does not count as a use of a name, and a rejected definition
+leaves no trace.
+
+  $ clozy <<'EOF'
+  > (ns a)
+  > (defn f [] (zork) (let [x] 1))
+  > (defn zork [] 1)
+  > (defn f2 [] (g))
+  > (defn g [] 1)
+  > (defn g [] 2)
+  > EOF
+  nil
+  compile error: repl:1:19: BadForm
+  #<fn>
+  #<fn>
+  compile error: repl:1:1: UsedBeforeDefinition: g is used before its definition in a; declare it first
+  compile error: repl:1:1: UsedBeforeDefinition: g is used before its definition in a; declare it first

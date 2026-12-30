@@ -88,3 +88,53 @@ library.
   > EOF
   $ clozy run app2.clj
   2
+
+A name must be defined or declared before another function uses it, as in
+Clojure.
+
+  $ cat > use-before.clj <<'EOF'
+  > (ns my.app)
+  > (defn f [] (g))
+  > (defn g [] 1)
+  > (println (f))
+  > EOF
+  $ clozy run use-before.clj 2>&1 | head -1
+  compile error: use-before.clj:3:1: UsedBeforeDefinition: g is used before its definition in my.app; declare it first
+  $ cat > declared.clj <<'EOF'
+  > (ns my.app)
+  > (declare g)
+  > (defn f [] (g))
+  > (defn g [] 1)
+  > (println (f))
+  > EOF
+  $ clozy run declared.clj
+  1
+
+A library that uses a name before it defines it does not call a global of the
+program.
+
+  $ mkdir -p lib/lib
+  $ cat > lib/lib/leak.clj <<'EOF'
+  > (ns lib.leak)
+  > (defn pub [] (helper))
+  > (defn helper [] :lib)
+  > EOF
+  $ cat > leak.clj <<'EOF'
+  > (require '[lib.leak :as l])
+  > (defn helper [] :user)
+  > (println (l/pub))
+  > EOF
+  $ clozy run -I lib leak.clj 2>&1 | head -1
+  compile error: lib/lib/leak.clj:3:1: UsedBeforeDefinition: helper is used before its definition in lib.leak; declare it first
+
+A function of the code generator, such as read-line, is a core name. A
+namespace can define it after a use.
+
+  $ cat > core-name.clj <<'EOF'
+  > (ns a)
+  > (defn f [] (read-line))
+  > (defn read-line [] "mine")
+  > (println (read-line))
+  > EOF
+  $ clozy run core-name.clj
+  mine

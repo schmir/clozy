@@ -23,8 +23,13 @@ never needs to know about namespaces, destructuring patterns, or macros.
 - `require` locates `my.lib` in `my/lib.clj` (then `.cljc`) in the program's
   directory, the root implied by its `ns`, and each `-I` directory. Embedded
   standard-library namespaces win over files on disk (ADR 0019).
-- Each namespace is scanned for its top-level names before expansion, so a
-  definition can be referenced before it appears in the file.
+- A name must be defined, or declared with `declare`, before another form
+  uses it, as in Clojure. The expander does not scan a namespace for its
+  names first. When a namespace defines a name that an earlier form of the
+  namespace used as a plain global, the expander gives the error
+  `UsedBeforeDefinition`. The check does not find a use of a name that the
+  program had already defined in the plain namespace, and it does not apply
+  to the plain namespace.
 - `::kw` and `::alias/kw` are resolved by the expander because the reader
   does not track namespaces.
 - Reader conditionals (`#?`, `#?@`) select `:clozy` or `:default`.

@@ -214,9 +214,9 @@ Cross-namespace protocols and deftype, hierarchies with deftype, and load-file.
   $ mkdir -p lib/geo
   $ cat > lib/geo/proto.clj <<'EOF'
   > (ns geo.proto)
-  > (defn total-area [xs] (reduce + (map area xs)))
   > (defprotocol Shape
   >   (area [this]))
+  > (defn total-area [xs] (reduce + (map area xs)))
   > (deftype Circle [r]
   >   Shape
   >   (area [_] (* 3 r r)))

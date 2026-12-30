@@ -210,14 +210,14 @@ live cache invalidation and map), ambiguity detection, and prefer-method.
   :square-m :square-m
   [:shapes :circle :circle] :exact-pair
 
-Cross-namespace defmulti and defmethod, forward references, and load-file.
+Cross-namespace defmulti and defmethod, and load-file.
 
   $ mkdir -p lib/shapes
   $ cat > lib/shapes/core.clj <<'EOF'
   > (ns shapes.core)
-  > (defn total-area [xs] (reduce + (map area xs)))
   > (defmulti area :kind)
   > (defmethod area :circle [{:keys [r]}] (* 3 r r))
+  > (defn total-area [xs] (reduce + (map area xs)))
   > EOF
   $ cat > lib/shapes/extra.clj <<'EOF'
   > (ns shapes.extra (:require [shapes.core :as s]))

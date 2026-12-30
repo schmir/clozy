@@ -19,12 +19,14 @@ const core_snapshot: []const u8 = @import("core_snapshot").bytes;
 pub const core_code: []const u8 = @import("core_snapshot").code;
 const native_names = @import("rt/names.zig").core;
 const host_ops = @import("rt/hostops.zig").list;
+const prelude_names = @import("vmgen.zig").prelude_names;
 
 pub const Error = error{
     BadForm,
     BadNs,
     Unsupported,
     PrivateName,
+    UsedBeforeDefinition,
     NamespaceNotFound,
     NamespaceMismatch,
     ImportCycle,
@@ -46,6 +48,8 @@ const Namespace = struct {
     defs: std.StringHashMapUnmanaged(bool) = .empty,
     aliases: std.StringHashMapUnmanaged([]const u8) = .empty,
     refers: std.StringHashMapUnmanaged([]const u8) = .empty,
+    /// The plain names that the namespace used, and how often. A definition of one is an error.
+    plain_uses: std.StringHashMapUnmanaged(u32) = .empty,
     state: enum { declared, loading, loaded } = .declared,
     /// How many reify sites hoisted a type cache. The count is per namespace,
     /// so a site gets the same name in each module that expands the namespace.
@@ -201,6 +205,8 @@ pub const Expander = struct {
     globals: std.StringHashMapUnmanaged(void) = .empty,
     /// The names that the program defines in the plain namespace. The core library has none.
     program_globals: std.StringHashMapUnmanaged(void) = .empty,
+    /// The uses that `plain_uses` counts, in order, so a rollback can undo them.
+    use_log: std.ArrayList(struct { ns: *Namespace, name: []const u8 }) = .empty,
     /// The record types by full name, with the number of their own fields (ADR 0024).
     records: std.StringHashMapUnmanaged(usize) = .empty,
     gensym_counter: usize = 0,
@@ -479,6 +485,20 @@ pub const Expander = struct {
         return std.fmt.allocPrint(e.arena, "{s}/{s}", .{ ns.name, name });
     }
 
+    /// The global that the symbol `s` means where it is used. In a named namespace, it notes
+    /// a plain name that is not a core name, so that `define` can reject a later definition.
+    fn useName(e: *Expander, s: []const u8) Error![]const u8 {
+        const full = try e.globalName(s);
+        const cur = e.current;
+        if (!cur.plain and eq(full, s) and std.mem.indexOfScalar(u8, s, '/') == null and !e.isGlobalName(s)) {
+            const entry = try cur.plain_uses.getOrPut(e.arena, s);
+            if (!entry.found_existing) entry.value_ptr.* = 0;
+            entry.value_ptr.* += 1;
+            try e.use_log.append(e.arena, .{ .ns = cur, .name = s });
+        }
+        return full;
+    }
+
     /// The global that the symbol `s` means where it is written.
     fn globalName(e: *Expander, s: []const u8) Error![]const u8 {
         if (std.mem.indexOfScalar(u8, s, '/')) |slash| {
@@ -564,6 +584,7 @@ pub const Expander = struct {
     fn isGlobalName(e: *Expander, s: []const u8) bool {
         // apply is a function of the code generator, so no list has it.
         if (eq(s, "apply") or e.globals.contains(s) or e.macros.contains(s)) return true;
+        for (prelude_names) |n| if (eq(n, s)) return true;
         for (native_names) |n| if (eq(n, s)) return true;
         for (host_ops) |op| if (eq(op.program, s)) return true;
         return false;
@@ -576,49 +597,6 @@ pub const Expander = struct {
         ns.* = .{ .name = name };
         try e.namespaces.put(e.arena, name, ns);
         return ns;
-    }
-
-    /// Note the top-level names of the `ns` sections of `forms`, so that a name can be used before it is defined.
-    fn scanDefs(e: *Expander, forms: []const Form) Error!void {
-        var ns: ?*Namespace = null;
-        for (forms) |form| {
-            if (form != .list or form.list.len < 2 or form.list[0] != .symbol or form.list[1] != .symbol) continue;
-            const head = form.list[0].symbol;
-            if (eq(head, "ns")) {
-                ns = try e.getOrCreateNamespace(form.list[1].symbol);
-                continue;
-            }
-            const target = ns orelse continue;
-            if (target.plain) continue;
-            const private = eq(head, "def-") or eq(head, "defn-");
-            const public = eq(head, "def") or eq(head, "defn") or eq(head, "defmacro") or eq(head, "defonce") or eq(head, "defmulti");
-            if (private or public) try target.defs.put(e.arena, form.list[1].symbol, private);
-            if (eq(head, "declare")) {
-                for (form.list[1..]) |sym| {
-                    if (sym == .symbol) try target.defs.put(e.arena, sym.symbol, false);
-                }
-            }
-            if (eq(head, "defprotocol")) {
-                try target.defs.put(e.arena, form.list[1].symbol, false);
-                var rest = form.list[2..];
-                if (rest.len > 0 and rest[0] == .string) rest = rest[1..];
-                while (rest.len >= 2 and rest[0] == .keyword) rest = rest[2..];
-                for (rest) |item| {
-                    if (item == .list and item.list.len >= 2 and item.list[0] == .symbol) {
-                        try target.defs.put(e.arena, item.list[0].symbol, false);
-                    }
-                }
-            }
-            if (eq(head, "deftype") or eq(head, "defrecord")) {
-                try target.defs.put(e.arena, form.list[1].symbol, false);
-                const ctor = try std.fmt.allocPrint(e.arena, "->{s}", .{form.list[1].symbol});
-                try target.defs.put(e.arena, ctor, false);
-                if (eq(head, "defrecord")) {
-                    const factory = try std.fmt.allocPrint(e.arena, "map->{s}", .{form.list[1].symbol});
-                    try target.defs.put(e.arena, factory, false);
-                }
-            }
-        }
     }
 
     fn nsForm(e: *Expander, args: []const Form) Error!void {
@@ -809,7 +787,6 @@ pub const Expander = struct {
         const ns = try e.getOrCreateNamespace(name);
         ns.state = .loading;
         errdefer ns.state = .declared;
-        try e.scanDefs(forms);
         const saved = e.current;
         const saved_library = e.library;
         e.current = &e.user_ns;
@@ -848,7 +825,6 @@ pub const Expander = struct {
         }
         try roots.appendSlice(e.arena, extra_roots);
         e.roots = roots.items;
-        try e.scanDefs(forms);
         try e.topAll(file, src, forms, read_forms.starts);
         return forms;
     }
@@ -857,7 +833,6 @@ pub const Expander = struct {
     /// helpers that the file can use. They are in the user namespace, like the
     /// core library, and come before the file.
     pub fn prelude(e: *Expander, forms: []const Form) Error!void {
-        try e.scanDefs(forms);
         try e.topAll("", "", forms, null);
     }
 
@@ -1036,6 +1011,7 @@ pub const Expander = struct {
         out_len: usize,
         loaded_len: usize,
         macro_synced: usize,
+        use_len: usize,
     };
 
     /// The output of one REPL form. The output of a top-level ns or require
@@ -1060,6 +1036,7 @@ pub const Expander = struct {
             .out_len = e.out.items.len,
             .loaded_len = e.loaded.items.len,
             .macro_synced = e.macro_synced,
+            .use_len = e.use_log.items.len,
         };
     }
 
@@ -1071,6 +1048,12 @@ pub const Expander = struct {
         e.out_at.shrinkRetainingCapacity(cp.out_len);
         e.out_ns.shrinkRetainingCapacity(cp.out_len);
         e.macro_synced = cp.macro_synced;
+        while (e.use_log.items.len > cp.use_len) {
+            const use = e.use_log.pop().?;
+            const count = use.ns.plain_uses.getPtr(use.name).?;
+            count.* -= 1;
+            if (count.* == 0) _ = use.ns.plain_uses.remove(use.name);
+        }
         e.current = cp.current;
         e.current.state = cp.current_state;
     }
@@ -1182,7 +1165,7 @@ pub const Expander = struct {
                     }
                     if (try e.checkEscapedOuter(s)) |renamed| return .{ .symbol = renamed };
                 }
-                return .{ .symbol = try e.globalName(s) };
+                return .{ .symbol = try e.useName(s) };
             },
             .vector, .map, .set, .list => |items| {
                 errdefer e.locate(items);
@@ -1281,7 +1264,7 @@ pub const Expander = struct {
                 @memcpy(new_args[1..], args);
                 return e.newForm(new_args);
             }
-            const full = try e.globalName(head);
+            const full = try e.useName(head);
             if (e.macros.contains(full)) return e.useMacro(full, items);
             return .{ .list = try e.expandAll(items) };
         }
@@ -1610,11 +1593,14 @@ pub const Expander = struct {
         return .{ .list = items };
     }
 
-    /// Record a definition of the current namespace. The scan of a file finds the
-    /// top-level ones first. This finds the ones that a macro writes.
+    /// Record a definition of the current namespace, and give its full name.
     fn define(e: *Expander, quoted: []const u8, private: bool) Error![]const u8 {
         const short = plainName(quoted);
         if (!e.current.plain) {
+            if (!e.current.defs.contains(short) and e.current.plain_uses.contains(short)) {
+                e.diag("{s} is used before its definition in {s}; declare it first", .{ short, e.current.name });
+                return error.UsedBeforeDefinition;
+            }
             const entry = try e.current.defs.getOrPut(e.arena, short);
             if (!entry.found_existing) entry.value_ptr.* = private;
         }

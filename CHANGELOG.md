@@ -4,6 +4,11 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Reject the use of a name before its definition in a named namespace. As in
+  Clojure, a function must be defined, or declared with `declare`, before
+  another function uses it. If a namespace defines a name that one of its
+  earlier forms used, the compile error is `UsedBeforeDefinition`. This
+  holds for a file that `load-file` or `require` loads too.
 - Fix a file with two `ns` forms where the second requires the first. It
   failed with `ImportCycle`. So did a later require of the last namespace of
   a library file.
