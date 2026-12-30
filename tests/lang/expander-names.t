@@ -47,3 +47,22 @@ wrote.
   $ clozy run test.clj
   (a 1 2 b)
   [1 (2 3)]
+
+A local with the name of a core form does not hide the form where the
+expander or a macro wrote it. The local is still a value. A local called fn,
+let or loop can be called when the arguments are not those of the form.
+
+  $ cat > test.clj <<'EOF'
+  > (println (let [let 1] ((fn [[a]] a) [42])))
+  > (println (let [if 1] (when true 42)))
+  > (println (let [do 1 loop 2 fn 3 try 4] [do loop fn try (let [x 5] x)]))
+  > (println (let [let 1] (for [x [1 2 3] :when (odd? x)] x)))
+  > (defn apply-fn [fn x] (fn x))
+  > (println (apply-fn inc 1) (let [fn inc] (fn (fn 1))) (let [loop inc] (loop 1)))
+  > EOF
+  $ clozy run test.clj
+  42
+  42
+  [1 2 3 4 5]
+  (1 3)
+  2 3 2

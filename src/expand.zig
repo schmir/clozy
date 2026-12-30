@@ -419,6 +419,30 @@ pub const Expander = struct {
         return renamed;
     }
 
+    /// True if the list is a core form that a local of the same name cannot
+    /// hide, as in Clojure. The expander and the macros of the core library
+    /// write these forms into their output, where they must keep their
+    /// meaning. A local of such a name is still a value. let, loop and fn are
+    /// the forms only when their arguments have the shape of the form, so a
+    /// local called fn can still be called, as in (fn x).
+    fn isCoreForm(items: []const Form) bool {
+        const head = items[0].symbol;
+        const names = [_][]const u8{ "if", "do", "recur", "quote", "syntax-quote", "def", "def-", "try", "new", "set!", "var" };
+        for (names) |n| if (eq(head, n)) return true;
+        if (eq(head, "let") or eq(head, "loop")) return items.len >= 2 and items[1] == .vector;
+        if (eq(head, "fn")) {
+            if (items.len < 2) return false;
+            if (isFnParams(items[1])) return true;
+            return items[1] == .symbol and items.len >= 3 and isFnParams(items[2]);
+        }
+        return false;
+    }
+
+    /// A parameter vector, or an arity (a list that starts with one).
+    fn isFnParams(f: Form) bool {
+        return f == .vector or (f == .list and f.list.len > 0 and f.list[0] == .vector);
+    }
+
     fn isSpecialForm(s: []const u8) bool {
         const names = [_][]const u8{
             "if",            "do",          "def",          "def-",    "defn",             "defn-",   "fn",           "let",
@@ -1159,7 +1183,7 @@ pub const Expander = struct {
 
     fn expandList(e: *Expander, items: []const Form) Error!Form {
         if (items.len == 0) return e.call("quote", &.{.{ .list = &.{} }});
-        if (items[0] == .symbol and !e.isLocal(items[0].symbol)) {
+        if (items[0] == .symbol and (!e.isLocal(items[0].symbol) or isCoreForm(items))) {
             const head = items[0].symbol;
             if (e.deftype_scope != null and !isSpecialForm(head)) {
                 if (try e.checkEscapedOuter(head) != null) {

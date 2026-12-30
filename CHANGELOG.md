@@ -4,6 +4,11 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- A local with the name of a core form, such as `let`, `if` or `fn`, no
+  longer hides the form in destructuring and in macros like `when`. As in
+  Clojure, a local called `if`, `do`, `quote`, `def`, `try`, `new`, `set!`,
+  `var` or `recur` cannot be called. A local called `let`, `loop` or `fn`
+  can be called, unless the arguments look like those of the form.
 - Fix `OutOfMemory` in a loop that calls a local function, a global that is
   not a `defn`, a function with a rest parameter, or `read-line`. The loop
   did not give the collector a chance to run.
