@@ -57,3 +57,28 @@ A width or a precision that does not fit in a number is an error.
       1|2    |00003
   :Overflow
   :Overflow
+
+The names of clojure.string come in with :refer :all and :use.
+
+  $ cat > refer-all.clj <<'EOF'
+  > (ns user (:require [clojure.string :refer :all]))
+  > (println (join "," [1 2]) (upper-case "a") (trim " b ") (split-lines "c\nd"))
+  > EOF
+  $ clozy run refer-all.clj
+  1,2 A b [c d]
+  $ cat > use.clj <<'EOF'
+  > (ns user (:use clojure.string))
+  > (println (join "," [1 2]) (blank? ""))
+  > EOF
+  $ clozy run use.clj
+  1,2 true
+
+A definition of the namespace wins over a name that :refer :all brought in.
+
+  $ cat > refer-all-own.clj <<'EOF'
+  > (ns app.core (:require [clojure.string :refer :all]))
+  > (defn join [a b] (str a "+" b))
+  > (println (join 1 2) (upper-case "a"))
+  > EOF
+  $ clozy run refer-all-own.clj
+  1+2 A

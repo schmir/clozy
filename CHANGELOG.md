@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `(:require [clojure.string :refer :all])` and `(:use clojure.string)`.
+  They imported no names.
 - Fix a local called `set`, `throw` or `recur`. It hid the function or the
   form that the expander wrote for `` `#{~@xs} ``, for an unsupported form
   such as `#'x`, and for `recur`.

@@ -703,10 +703,22 @@ pub const Expander = struct {
     }
 
     fn referAll(e: *Expander, target: *Namespace) Error!void {
+        if (target.builtin) {
+            // The functions are core globals that start with `string/`.
+            for (native_names) |n| try e.referBuiltin(n);
+            var globals = e.globals.keyIterator();
+            while (globals.next()) |n| try e.referBuiltin(n.*);
+            return;
+        }
         var it = target.defs.iterator();
         while (it.next()) |entry| {
             if (!entry.value_ptr.*) try e.current.refers.put(e.arena, entry.key_ptr.*, try e.qualified(target, entry.key_ptr.*));
         }
+    }
+
+    fn referBuiltin(e: *Expander, full: []const u8) Error!void {
+        const prefix = "string/";
+        if (std.mem.startsWith(u8, full, prefix)) try e.current.refers.put(e.arena, full[prefix.len..], full);
     }
 
     /// The file of a namespace below a source root, with no extension:
