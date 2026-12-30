@@ -41,8 +41,6 @@ const core_prefix = "clojure.core/";
 
 const Namespace = struct {
     name: []const u8,
-    /// Built-in namespaces (`clojure.core` and `string`). Every name is public.
-    builtin: bool = false,
     /// Its top-level names. The value is true for a private one.
     defs: std.StringHashMapUnmanaged(bool) = .empty,
     aliases: std.StringHashMapUnmanaged([]const u8) = .empty,
@@ -62,6 +60,7 @@ const embedded_namespaces = [_]struct { name: []const u8, source: []const u8 }{
     .{ .name = "clozy.process", .source = @embedFile("process.clj") },
     .{ .name = "clozy.signal", .source = @embedFile("signal.clj") },
     .{ .name = "clojure.set", .source = @embedFile("set.clj") },
+    .{ .name = "clojure.string", .source = @embedFile("string.clj") },
     .{ .name = "clojure.math", .source = @embedFile("math.clj") },
     .{ .name = "clojure.edn", .source = @embedFile("edn.clj") },
     .{ .name = "babashka.cli", .source = @embedFile("cli.clj") },
@@ -194,7 +193,7 @@ pub const Expander = struct {
     namespaces: std.StringHashMapUnmanaged(*Namespace) = .empty,
     user_ns: Namespace = .{ .name = "user", .state = .loaded },
     /// The core library. It is the only namespace whose names are not prefixed.
-    core_ns: Namespace = .{ .name = "clojure.core", .builtin = true, .state = .loaded },
+    core_ns: Namespace = .{ .name = "clojure.core", .state = .loaded },
     current: *Namespace = undefined,
     macros: std.StringHashMapUnmanaged(void) = .empty,
     /// The full names of the definitions that are expanded so far. `resolve` finds them.
@@ -225,9 +224,6 @@ pub const Expander = struct {
         runner.compiler = askFor;
         runner.compiler_ctx = e;
         try e.namespaces.put(arena, "user", &e.user_ns);
-        const builtin_string = try arena.create(Namespace);
-        builtin_string.* = .{ .name = "string", .builtin = true, .state = .loaded };
-        try e.namespaces.put(arena, "string", builtin_string);
         // The core functions have no prefix, so clojure.core/inc is inc.
         try e.namespaces.put(arena, "clojure.core", &e.core_ns);
         return e;
@@ -603,7 +599,6 @@ pub const Expander = struct {
 
     fn getOrCreateNamespace(e: *Expander, name: []const u8) Error!*Namespace {
         if (e.namespaces.get(name)) |ns| return ns;
-        if (eq(name, "clojure.string")) return e.namespaces.get("string").?;
         const ns = try e.arena.create(Namespace);
         ns.* = .{ .name = name };
         try e.namespaces.put(e.arena, name, ns);
@@ -611,7 +606,7 @@ pub const Expander = struct {
     }
 
     fn isReservedNamespace(name: []const u8) bool {
-        return eq(name, "string") or eq(name, "clojure.string") or eq(name, "clojure.core");
+        return eq(name, "clojure.core");
     }
 
     fn nsForm(e: *Expander, args: []const Form) Error!void {
@@ -714,7 +709,12 @@ pub const Expander = struct {
     }
 
     fn referName(e: *Expander, target: *Namespace, name: []const u8) Error!void {
-        if (!target.builtin) {
+        if (target == &e.core_ns) {
+            if (!e.isCoreName(name)) {
+                e.diag("{s} does not define {s}", .{ target.name, name });
+                return error.BadNs;
+            }
+        } else {
             const private = target.defs.get(name) orelse {
                 e.diag("{s} does not define {s}", .{ target.name, name });
                 return error.BadNs;
@@ -728,22 +728,11 @@ pub const Expander = struct {
     }
 
     fn referAll(e: *Expander, target: *Namespace) Error!void {
-        if (target.builtin) {
-            // The functions are core globals that start with `string/`.
-            for (native_names) |n| try e.referBuiltin(n);
-            var globals = e.globals.keyIterator();
-            while (globals.next()) |n| try e.referBuiltin(n.*);
-            return;
-        }
+        if (target == &e.core_ns) return;
         var it = target.defs.iterator();
         while (it.next()) |entry| {
             if (!entry.value_ptr.*) try e.current.refers.put(e.arena, entry.key_ptr.*, try e.qualified(target, entry.key_ptr.*));
         }
-    }
-
-    fn referBuiltin(e: *Expander, full: []const u8) Error!void {
-        const prefix = "string/";
-        if (std.mem.startsWith(u8, full, prefix)) try e.current.refers.put(e.arena, full[prefix.len..], full);
     }
 
     /// The file of a namespace below a source root, with no extension:
@@ -762,7 +751,6 @@ pub const Expander = struct {
     const source_extensions = [_][]const u8{ ".clj", ".cljc" };
 
     fn loadNamespace(e: *Expander, name: []const u8) Error!*Namespace {
-        if (eq(name, "clojure.string")) return e.namespaces.get("string").?;
         if (e.namespaces.get(name)) |ns| {
             switch (ns.state) {
                 .loaded => return ns,
@@ -882,7 +870,7 @@ pub const Expander = struct {
             if (f == .list and f.list.len > 1 and isCall(f.list, "defn") and f.list[1] == .symbol) {
                 const sym = f.list[1].symbol;
                 const skip = for (native_names) |n| {
-                    if (eq(n, sym) and !eq(n, "str") and !eq(n, "format") and !eq(n, "string/join") and !eq(n, "string/replace") and !eq(n, "string/replace-first")) break true;
+                    if (eq(n, sym) and !eq(n, "str") and !eq(n, "format")) break true;
                 } else false;
                 if (skip) continue;
             }
@@ -1632,11 +1620,6 @@ pub const Expander = struct {
     /// Record a definition of the current namespace, and give its full name.
     fn define(e: *Expander, quoted: []const u8, private: bool) Error![]const u8 {
         const short = stripCorePrefix(quoted);
-        // core.clj defines some string/ functions directly; keep their string/ namespace instead of clojure.core/.
-        if (e.current == &e.core_ns and std.mem.startsWith(u8, short, "string/")) {
-            try e.globals.put(e.arena, short, {});
-            return short;
-        }
         if (e.current != &e.core_ns) {
             if (!e.current.defs.contains(short) and e.current.unprefixed_uses.contains(short)) {
                 e.diag("{s} is used before its definition in {s}; declare it first", .{ short, e.current.name });

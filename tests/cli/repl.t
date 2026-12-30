@@ -31,7 +31,8 @@ updating existing callers.
   >   ; multi-line body
   >   [who]
   >   (str "hi " who))
-  > (defn shout [who] (string/upper-case (greet who)))
+  > (require '[clojure.string :as str])
+  > (defn shout [who] (str/upper-case (greet who)))
   > (shout "clozy")
   > (defn greet [who] (str "hello, " who "!"))
   > (shout "clozy")
@@ -43,6 +44,7 @@ updating existing callers.
   > @counter
   > EOF
   #<fn>
+  nil
   #<fn>
   "HI CLOZY"
   #<fn>

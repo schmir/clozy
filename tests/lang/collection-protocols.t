@@ -192,6 +192,7 @@ method gets true for pr-str and prn, and false for str, print and println. IPrin
 is used before the other protocols and before toString.
 
   $ cat > print.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (deftype Pt [x y]
   >   IPrint (-print [_ readable] (str "#Pt[" (if readable (pr-str x) (str x)) " " y "]")))
   > (deftype Nm [s]
@@ -203,7 +204,7 @@ is used before the other protocols and before toString.
   > (prn (pr-str p) (str p) (pr-str [p p]) (str [p]))
   > (prn (try (pr-str (reify IPrint (-print [_ r] 5))) (catch e (:error e))) (try (pr-str (reify IPrint (-print [_ r] (throw (ex-info "boom" {}))))) (catch e (ex-message e))))
   > (prn (pr-str (reify IPrint (-print [_ r] (pr-str {:nested (->Nm "x")})))) (str (->Nm "plain")) (pr-str (->Nm "q")))
-  > (prn (format "%s %s" p (->Nm "z")) (string/join "," [p (->Nm "z")]))
+  > (prn (format "%s %s" p (->Nm "z")) (str/join "," [p (->Nm "z")]))
   > (deftype Both [m] IPrint (-print [_ r] "both") Seqable (-seq [_] (seq m)))
   > (prn (->Both {:a 1}) (str (->Both 1)))
   > (deftype Ts [] Object (toString [_] "tostring") IPrint (-print [_ r] "print"))
@@ -246,6 +247,7 @@ For pr-str and prn it prints with IPrint, else as #<Name>. T has toString, U
 has IPrint, V has both and W has none.
 
   $ cat > matrix.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (deftype T [] Object (toString [_] "T-str"))
   > (deftype U [] IPrint (-print [_ r] (if r "U-pr" "U-str")))
   > (deftype V [] Object (toString [_] "V-tostring") IPrint (-print [_ r] (if r "V-pr" "V-str")))
@@ -253,7 +255,7 @@ has IPrint, V has both and W has none.
   > (doseq [[n x] [["T" (->T)] ["U" (->U)] ["V" (->V)] ["W" (->W)]]]
   >   (println n
   >            "| str" (str x) "| str[]" (str [x]) "| pr-str" (pr-str x) "| pr-str[]" (pr-str [x])
-  >            "| println-str" (print-str x) "| fmt" (format "%s" x) "| join" (string/join "," [x]) "| str2" (str "a" x))
+  >            "| println-str" (print-str x) "| fmt" (format "%s" x) "| join" (str/join "," [x]) "| str2" (str "a" x))
   >   (print n "| print: ") (print x) (print " | println[]: ") (println [x]))
   > (prn (->T) (->V))
   > EOF

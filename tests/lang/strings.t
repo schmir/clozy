@@ -17,18 +17,19 @@ Functions of clojure.string, and format.
   x|   42|7   |-0042|ff|"q" 12 nil -1 5
   true true false
 
-A print method that calls format or string/join does not disturb the outer
-format or join.
+A print method that calls format or clojure.string/join does not disturb the
+outer format or join.
 
   $ cat > nested-print.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (deftype Foo [x]
   >   IPrint
   >   (-print [_ _] (format "Foo(%s)" x)))
   > (deftype Bar [xs]
   >   Object
-  >   (toString [_] (string/join "+" xs)))
+  >   (toString [_] (str/join "+" xs)))
   > (println (format "[%s]" (->Foo 42)))
-  > (println (string/join "," [(->Foo 1) (->Foo 2)]))
+  > (println (str/join "," [(->Foo 1) (->Foo 2)]))
   > (println (format "<%s|%s>" (->Bar [1 2]) (->Foo 3)))
   > (println (format "%s" [(->Bar [1 2]) (->Foo 3)]))
   > (deftype Inner [] IPrint (-print [_ _] (throw :boom)))
@@ -82,3 +83,16 @@ A definition of the namespace wins over a name that :refer :all brought in.
   > EOF
   $ clozy run refer-all-own.clj
   1+2 A
+
+Direct clojure.string/ calls, auto-resolved keywords, and :refer checks.
+
+  $ cat > direct.clj <<'EOF'
+  > (require 'clojure.string)
+  > (require '[clojure.string :as str])
+  > (println (clojure.string/join "," [1 2]) ::str/foo)
+  > EOF
+  $ clozy run direct.clj
+  1,2 :clojure.string/foo
+  $ printf '(ns user (:require [clojure.string :refer [no-such]]))\n' > bad-refer.clj
+  $ clozy run bad-refer.clj 2>&1 | head -1
+  compile error: bad-refer.clj:1:20: BadNs: clojure.string does not define no-such

@@ -3,7 +3,8 @@
 ;
 ; The program runs in a session of its own, so it has no controlling
 ; terminal. Other green threads go on while it runs.
-(ns clozy.process)
+(ns clozy.process
+  (:require [clojure.string :as str]))
 
 (defn- drain
   "Read a descriptor of os/spawn to the end and return the bytes as a string."
@@ -12,7 +13,7 @@
     (let [r (os/read-fd fd)]
       (cond
         (nil? r)
-          (string/join "" chunks)
+          (str/join "" chunks)
         (= r :again)
           (do (wait-fd fd 1) (recur chunks))
         :else

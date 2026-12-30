@@ -21,16 +21,17 @@
 ; table. There is no metadata in clozy, so the arguments that are not options
 ; are in the result, {:opts {...} :args [...]}. `*exit-fn*` is the option
 ; :exit-fn of dispatch.
-(ns babashka.cli)
+(ns babashka.cli
+  (:require [clojure.string :as str]))
 
 (def- alpha "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 (def- digits "0123456789")
 
-(defn- starts? [s prefix] (string/starts-with? s prefix))
+(defn- starts? [s prefix] (str/starts-with? s prefix))
 
 (defn- first-char [s] (when (and (string? s) (< 0 (count s))) (subs s 0 1)))
 (defn- second-char [s] (when (and (string? s) (< 1 (count s))) (subs s 1 2)))
-(defn- digit? [c] (and (some? c) (string/includes? digits c)))
+(defn- digit? [c] (and (some? c) (str/includes? digits c)))
 
 ; Keep the namespace, as babashka.cli does: :foo/bar gives "foo/bar".
 (defn- kw->str [k] (subs (str k) 1))
@@ -62,10 +63,10 @@
   ;; :[a-zA-Z][a-zA-Z0-9_/.-]*
   (and (starts? s ":")
        (< 1 (count s))
-       (string/includes? alpha (subs s 1 2))
+       (str/includes? alpha (subs s 1 2))
        (every?
         (fn [c]
-          (or (string/includes? alpha c) (string/includes? digits c) (string/includes? "_/.-" c)))
+          (or (str/includes? alpha c) (str/includes? digits c) (str/includes? "_/.-" c)))
         (seq (subs s 2)))))
 
 (defn- parse-number [s]
@@ -223,7 +224,7 @@
   (if (every? number? s) (sort s) (sort-by str s)))
 
 (defn- render-choices [choices]
-  (string/join ", " (map (fn [c] (if (keyword? c) (kw->str c) (str c))) choices)))
+  (str/join ", " (map (fn [c] (if (keyword? c) (kw->str c) (str c))) choices)))
 
 (defn- repeatable-opt? [opts k]
   (or (coll? (get-in opts [:coerce k])) (contains? (:collect opts) k)))
@@ -295,7 +296,7 @@
                                            (str "Negation "
                                                   label
                                                 " invalid for option "
-                                                  (string/replace-first label "no-" ""))
+                                                  (str/replace-first label "no-" ""))
                                          :else
                                            (str
                                             "Invalid value for option "
@@ -557,7 +558,7 @@
                                 [name* opt-val]
                                 (cond
                                   long?
-                                    (string/split opt-name "=" 2)
+                                    (str/split opt-name "=" 2)
                                   (and attached (= "" (:flags attached)) (seq (:rest attached)))
                                     [(:letter attached) (:rest attached)]
                                   :else
@@ -607,7 +608,7 @@
                                     (if (and (not alias-kw) composite?)
                                       ;; -abc is -a true -b true -c true
                                       (let [cluster (name parsed)]
-                                        (when (string/includes? cluster "-")
+                                        (when (str/includes? cluster "-")
                                           (error-fn {:cause :cluster
                                                      :msg (str
                                                            "Interior hyphen in option cluster -"
@@ -737,19 +738,19 @@
 (defn- strip-escapes
   "The text without ANSI escape sequences."
   [s]
-  (if-not (string/includes? s "\u001b")
+  (if-not (str/includes? s "\u001b")
     s
     (loop [cs (seq s)
            out []]
       (if-not cs
-        (string/join "" out)
+        (str/join "" out)
         (if (= (first cs) "\u001b")
           (let [more (next cs)]
             (if (and more (= (first more) "["))
               (recur (next (drop-while
                             (fn [c]
                               (not
-                               (string/includes?
+                               (str/includes?
                                 "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
                                 c)))
                             (next more)))
@@ -757,9 +758,9 @@
               (recur more out)))
           (recur (next cs) (conj out (first cs))))))))
 
-(defn- str-width [s] (string/display-width (strip-escapes (str s))))
+(defn- str-width [s] (str/display-width (strip-escapes (str s))))
 
-(defn- pad [len s] (str s (string/join "" (repeat (- len (str-width s)) " "))))
+(defn- pad [len s] (str s (str/join "" (repeat (- len (str-width s)) " "))))
 
 (defn- pad-cells [rows]
   (let [widths (reduce (fn [ws row] (vec (map max (map str-width row) ws)))
@@ -777,7 +778,7 @@
   "`s` cut at spaces to lines of at most `width` columns. A line end in `s`
   stays. A word that is too long stays on a line of its own."
   [width s]
-  (string/join
+  (str/join
    "\n"
    (mapcat (fn [line]
              (if (<= (str-width line) width)
@@ -792,8 +793,8 @@
                              :else
                                (conj lines word))))
                        [""]
-                       (string/split line " "))))
-    (string/split-lines (str s)))))
+                       (str/split line " "))))
+    (str/split-lines (str s)))))
 
 (defn- wrap-last-column [rows indent divider max-width]
   (let [cols (count (first rows))]
@@ -816,7 +817,7 @@
     (let [cols (count (first rows))]
       (mapcat (fn [row]
                 (let [row-lines (mapv (fn [c]
-                                        (let [ls (string/split-lines (str c))]
+                                        (let [ls (str/split-lines (str c))]
                                           (if (empty? ls) [""] ls)))
                                       row)
                       max-lines (reduce max (map count row-lines))]
@@ -835,11 +836,11 @@
                (wrap-last-column rows indent divider (or (max-width-fn cfg) 80))
                rows)
         rows (pad-cells (expand-multiline-cells rows))]
-    (string/join "\n"
-                 (map (fn [row]
-                        (string/trimr (str (string/join "" (repeat indent " "))
-                                           (string/join divider row))))
-                      rows))))
+    (str/join "\n"
+              (map (fn [row]
+                     (str/trimr (str (str/join "" (repeat indent " "))
+                                     (str/join divider row))))
+                   rows))))
 
 (defn- spec-entries
   "The spec as pairs, in the order `order` gives, else the order of the spec."
@@ -856,7 +857,7 @@
   (when-let [cs (or (:enum v) (when (set? (:validate v)) (sort-set-values (:validate v))))]
     (str "(one of: " (render-choices cs) ")")))
 
-(defn- join-desc [& parts] (string/join " " (remove string/blank? parts)))
+(defn- join-desc [& parts] (str/join " " (remove str/blank? parts)))
 
 (defn- opts->help-rows [{:keys [spec order required]}]
   (let [entries (remove (fn [e] (get (second e) :no-doc)) (spec-entries spec order))
@@ -875,7 +876,7 @@
                          dflt
                            (str "(default: " dflt ")"))
                   inv (str sh
-                           (string/join "" (repeat (- sw (count sh)) " "))
+                           (str/join "" (repeat (- sw (count sh)) " "))
                            "--"
                            (when (get v :negatable) "[no-]")
                            (kw->str k)
@@ -978,18 +979,18 @@
 
 ;; Help
 
-(defn- doc-str [s] (if (vector? s) (string/join "\n" s) s))
-(defn- help-first-line [s] (when-let [s (doc-str s)] (first (string/split-lines s))))
+(defn- doc-str [s] (if (vector? s) (str/join "\n" s) s))
+(defn- help-first-line [s] (when-let [s (doc-str s)] (first (str/split-lines s))))
 
 (defn- help-description [s]
   (when-let [s (doc-str s)]
-    (let [ls (->> (string/split-lines s)
-                  (map string/triml)
-                  (drop-while string/blank?)
+    (let [ls (->> (str/split-lines s)
+                  (map str/triml)
+                  (drop-while str/blank?)
                   reverse
-                  (drop-while string/blank?)
+                  (drop-while str/blank?)
                   reverse)]
-      (when (seq ls) (string/join "\n" ls)))))
+      (when (seq ls) (str/join "\n" ls)))))
 
 (defn- decorate-label [raw required? variadic?]
   (let [angled (if (or (starts? raw "<") (starts? raw "[")) raw (str "<" raw ">"))
@@ -1024,7 +1025,7 @@
                  req (set (concat (:require node)
                                   (keep (fn [e] (when (get (val e) :require) (key e))) spec-map)))]
              (when-let [labels (args->opts-labels (:args->opts node) spec-map req)]
-               (str " " (string/join " " labels))))
+               (str " " (str/join " " labels))))
          :else
            "")))
 
@@ -1037,7 +1038,7 @@
 
 (defn- prog-cmd [prog path]
   (let [p (if (seq prog) (cons prog path) path)]
-    (when (seq p) (string/join " " p))))
+    (when (seq p) (str/join " " p))))
 
 (defn- node-at [tree path]
   (reduce (fn [n k] (get-in n [:cmd k])) tree path))
@@ -1081,7 +1082,7 @@
                                   node
                                   (or (visible-spec? opt-spec-map) (visible-spec? inherited)))]
           desc (conj desc)
-          (seq aliases) (conj (str "Aliases: " (string/join ", " aliases)))
+          (seq aliases) (conj (str "Aliases: " (str/join ", " aliases)))
           (seq cmds) (conj (str "Commands:\n" (format-table {:rows cmds :indent 2 :divider "  "})))
           (seq arg-rows) (conj (str "Arguments:\n"
                                     (format-table {:rows arg-rows :indent 2 :divider "  "})))
@@ -1093,15 +1094,15 @@
           (seq cmds) (conj (str "Run \""
                                 (when prog (str prog " "))
                                 "<command> --help\" for more information on a command."))
-          (seq parents) (conj (string/join "\n"
-                                           (for [p parents]
-                                             (str "Run \""
-                                                  (when (:prog p) (str (:prog p) " "))
-                                                  "--help\" for "
-                                                  (:name p)
-                                                  " options."))))
-          (:epilog node) (conj (string/trim (doc-str (:epilog node)))))]
-    (string/join "\n\n" sections)))
+          (seq parents) (conj (str/join "\n"
+                                        (for [p parents]
+                                          (str "Run \""
+                                               (when (:prog p) (str (:prog p) " "))
+                                               "--help\" for "
+                                               (:name p)
+                                               " options."))))
+          (:epilog node) (conj (str/trim (doc-str (:epilog node)))))]
+    (str/join "\n\n" sections)))
 
 (defn format-command-help
   "The text of `--help` for the command at the path `:cmds` of a table or a tree:
@@ -1134,13 +1135,13 @@
                         (if (= cause :no-match)
                           (str "Unknown command: " wrong-input)
                           "No command given."))]
-        (string/join "\n"
-                     (concat [message ""]
-                             (when (seq cmds)
-                               [(str "Commands:\n"
-                                     (format-table {:rows cmds :indent 2 :divider "  "})) ""])
-                             [hint])))
-      (string/join "\n" [(str "Error: " msg) "" (usage path) "" hint]))))
+        (str/join "\n"
+                  (concat [message ""]
+                          (when (seq cmds)
+                            [(str "Commands:\n"
+                                  (format-table {:rows cmds :indent 2 :divider "  "})) ""])
+                          [hint])))
+      (str/join "\n" [(str "Error: " msg) "" (usage path) "" hint]))))
 
 ;; Dispatch
 

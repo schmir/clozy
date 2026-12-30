@@ -38,8 +38,8 @@ at worst they keep an object alive until overwritten.
   user callbacks in program code first.
 - A builtin loop cannot free intermediate garbage until it returns. Builders
   that know or grow into the final size (`vec.fromSlice`, `vec.Buf`,
-  `string/join`) avoid waste; native construction of large maps and sets
-  still allocates per entry.
+  `clojure.string/join`) avoid waste; native construction of large maps and
+  sets still allocates per entry.
 - Performance optimizations: the largest free run after a sweep becomes a
   bump-allocation region, small free blocks up to 64 words use size-classed
   free lists with a 64-bit occupancy mask, and start bits for bump-allocated

@@ -30,19 +30,21 @@ A deftype without Seqable is not a sequence.
   #<type user/Other>
   :TypeMismatch
 
-A type with only Seqable also works with count, keys, vals and string/join, and
-conj of a map takes a map instance (also a sorted map), so merge does too.
+A type with only Seqable also works with count, keys, vals and
+clojure.string/join, and conj of a map takes a map instance (also a sorted
+map), so merge does too.
 
   $ cat > more.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (deftype S [items] Seqable (-seq [_] (seq items)))
   > (deftype C [n] Counted (-count [_] n))
   > (deftype E [es] Seqable (-seq [_] (seq es)))
   > (def s (->S [1 2 3]))
   > (prn (count s) (count (->S [])) (count (->C 4)) (count (sorted-map 1 2)) (count [1 2]) (count nil) (count "abc"))
   > (prn (keys (->E [[:a 1] [:b 2]])) (vals (->E [[:a 1] [:b 2]])) (keys (sorted-map :x 1)) (keys {:a 1}) (keys (->E [])))
-  > (prn (string/join "," s) (string/join s) (string/join "-" (sorted-set 3 1 2)) (string/join "," [1 2]) (string/join "," nil) (string/join "," '(1 2)) (string/join "," (->S [])))
+  > (prn (str/join "," s) (str/join s) (str/join "-" (sorted-set 3 1 2)) (str/join "," [1 2]) (str/join "," nil) (str/join "," '(1 2)) (str/join "," (->S [])))
   > (prn (merge {:c 3} (sorted-map :a 1)) (conj {:c 3} (sorted-map :a 1)) (merge {:c 3} (sorted-map :a 1) {:d 4}) (conj #{1} (sorted-set 2)) (conj [] (sorted-map :a 1)))
-  > (prn (try (conj {:c 3} (->S [1])) (catch e (:error e))) (try (count 5) (catch e (:error e))) (try (string/join "," 5) (catch e (:error e))))
+  > (prn (try (conj {:c 3} (->S [1])) (catch e (:error e))) (try (count 5) (catch e (:error e))) (try (str/join "," 5) (catch e (:error e))))
   > EOF
   $ clozy more.clj
   3 0 4 1 2 0 3

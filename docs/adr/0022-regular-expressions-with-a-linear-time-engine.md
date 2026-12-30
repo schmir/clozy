@@ -54,12 +54,10 @@ limit of the heap of the VM does not count it.
   The message is the one of Go's `regexp/syntax`.
 - `re-find`, `re-matches` and `re-seq` give a string, or a vector of the
   match and the groups, as Clojure does. A pattern is compared by identity.
-- A builtin cannot call a function (ADR 0011). `string/replace` and
-  `string/replace-first` with a function are in `core.clj`, on top of
-  `%re-parts`, which gives the text between the matches and the matches.
-  Both names are in the list of names that `core.clj` may redefine
-  (`src/expand.zig`), and the builtins stay as `%string/replace` and
-  `%string/replace-first`.
+- A builtin cannot call a function (ADR 0011). `clojure.string/replace` and
+  `clojure.string/replace-first` with a function are in `src/string.clj`, on
+  top of `%re-parts`, and the builtins are `%str-replace` and
+  `%str-replace-first`.
 - `clozy-rt` grew from 257 KB to 451 KB.
 - The Unicode tables of the library (`unicode_tables.zig`, `fold_table.zig`)
   are part of that growth. If the size matters, measure them first.

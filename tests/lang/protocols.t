@@ -151,6 +151,7 @@ toString override, multiple protocols, multi-arity, recur without this,
 satisfies?, partial impl error, and no leak into protocol extenders.
 
   $ cat > test.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (defprotocol Greeter
   >   (greet [this] [this who])
   >   (spin [this n]))
@@ -174,7 +175,7 @@ satisfies?, partial impl error, and no leak into protocol extenders.
   >   (toString [_] (str k "=" v)))
   > (let [p (->Labeled :a 1)
   >       q (->Labeled :b 2)]
-  >   (println (str p) (print-str p) (format "%s,%s" p q) (string/join "-" [p q]))
+  >   (println (str p) (print-str p) (format "%s,%s" p q) (str/join "-" [p q]))
   >   (println p q))
   > (extend-type Object Greeter (greet [_] :obj) (spin [_ _] :obj-spin))
   > (let [partial-g (reify Greeter (greet [_] :only-greet))]

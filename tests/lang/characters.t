@@ -3,9 +3,9 @@ no character type. The names and the \u and \o forms of Clojure work.
 
   $ . "$TESTDIR/../setup.sh"
   $ cat > main.clj <<'EOF'
+  > (ns user (:require [clojure.edn :as edn] [clojure.string :as str]))
   > (println (str \a \b) (= \a "a") (count \é) (pr-str [\( \space \newline \tab]))
-  > (println (pr-str \u00e9 \o101 \\ \" \;) (string/join \, ["x" "y"]))
-  > (ns user (:require [clojure.edn :as edn]))
+  > (println (pr-str \u00e9 \o101 \\ \" \;) (str/join \, ["x" "y"]))
   > (println (pr-str (edn/read-string "[\\a \\space \\u00e9 \\)]")))
   > EOF
   $ clozy run main.clj

@@ -396,16 +396,17 @@ function, like `get`; Clojure does not allow this.
 has no run-time metadata. In `deftype` and `reify` method bodies, `recur`
 omits the target argument, as in Clojure. `deftype` and `reify` support
 `Object` with `toString` (used by `str`, `print-str`, `println-str`,
-`print`, `println`, `eprint`, `eprintln`, `format` and `string/join`); other
-`Object` methods such as `equals` and `hashCode` are not supported and raise
-an error. Extending `Object` on a built-in type is an error.
+`print`, `println`, `eprint`, `eprintln`, `format` and
+`clojure.string/join`); other `Object` methods such as `equals` and
+`hashCode` are not supported and raise an error. Extending `Object` on a
+built-in type is an error.
 
 ## Strings
 
-The functions are in the namespace `string`. `clojure.string` is the same
-namespace, so `(:require [clojure.string :as str])` works.
+The functions are in the bundled namespace `clojure.string`. Require it with
+`(:require [clojure.string :as str])`.
 
-`string/join split split-lines trim triml trimr trim-newline blank? upper-case lower-case capitalize starts-with? ends-with? includes? index-of last-index-of replace replace-first reverse escape re-quote-replacement glob-match? display-width slice-width`
+`join split split-lines trim triml trimr trim-newline blank? upper-case lower-case capitalize starts-with? ends-with? includes? index-of last-index-of replace replace-first reverse escape re-quote-replacement glob-match? display-width slice-width`
 
 - `split`, `replace` and `replace-first` take a string or a regular
   expression, see Regular expressions below.
@@ -431,14 +432,15 @@ has one backslash.
 - `(re-matches re s)` is a match of all of `s`, as `re-find` gives it.
 - `(re-seq re s)` is a list of all the matches, as `re-find` gives them, or
   `nil`.
-- `(string/split s re)` and `(string/split s re limit)` follow Java: with no
-  limit, empty strings at the end are dropped, and a match of no width at
-  the start does not make an empty string.
-- `(string/replace s re replacement)` and `string/replace-first` take a
-  string or a function. In a string, `$1` is a group, `${name}` is a named
-  group, and a backslash keeps the next character
-  (`string/re-quote-replacement` makes a string safe). A function gets what
-  `re-find` gives, and its result goes through `str`.
+- `(clojure.string/split s re)` and `(clojure.string/split s re limit)`
+  follow Java: with no limit, empty strings at the end are dropped, and a
+  match of no width at the start does not make an empty string.
+- `(clojure.string/replace s re replacement)` and
+  `clojure.string/replace-first` take a string or a function. In a string,
+  `$1` is a group, `${name}` is a named group, and a backslash keeps the
+  next character (`clojure.string/re-quote-replacement` makes a string
+  safe). A function gets what `re-find` gives, and its result goes through
+  `str`.
 - No `re-matcher`, `re-groups` or `Pattern` flags as arguments. Write flags
   in the pattern: `(?i)`.
 
@@ -454,7 +456,7 @@ The differences from Java:
 - The group `(?<name>x)` and `(?P<name>x)` are the same. There is no `\Z`.
   Use `\z`.
 - A match of no width right after a match is not taken:
-  `(string/replace "a" #"a*" "-")` is `"-"`, not `"--"`.
+  `(clojure.string/replace "a" #"a*" "-")` is `"-"`, not `"--"`.
 
 ## Green threads and channels
 
@@ -605,20 +607,20 @@ Prefer the libraries below to the `os/` functions.
 
 ### Bundled libraries
 
-| Namespace           | What it has                                                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `babashka.fs`       | The functions of [babashka/fs](https://github.com/babashka/fs).                                                                           |
-| `babashka.cli`      | The functions of [babashka/cli](https://github.com/babashka/cli).                                                                         |
-| `clozy.io`          | `Closeable`, `Reader`, `Writer`, `StringReader`, `StringWriter`, `string-reader`, `string-writer`, `reader?`, `writer?`.                  |
-| `clozy.process`     | `capture`, `run`, `start`, `collect`, `kill`.                                                                                             |
-| `clozy.signal`      | `on-signal`, `reset-signal`, `ignore-signal`.                                                                                             |
-| `clojure.set`       | `union intersection difference subset? superset? select map-invert`                                                                       |
-| `clojure.math`      | `PI E sqrt floor ceil sin exp log pow round nan? infinite?`                                                                               |
-| `clojure.edn`       | `read-string`, `read-all`                                                                                                                 |
-| `clojure.data.json` | `read-str`, `write-str`                                                                                                                   |
-| `clojure.test`      | `deftest deftest- with-test is are testing use-fixtures run-tests run-all-tests test-var test-vars run-test-var run-test-vars`, see below |
-| `clojure.core`      | The core functions: `clojure.core/inc` is `inc`.                                                                                          |
-| `clojure.string`    | The `string` namespace.                                                                                                                   |
+| Namespace           | What it has                                                                                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `babashka.fs`       | The functions of [babashka/fs](https://github.com/babashka/fs).                                                                                                                                                                                         |
+| `babashka.cli`      | The functions of [babashka/cli](https://github.com/babashka/cli).                                                                                                                                                                                       |
+| `clozy.io`          | `Closeable`, `Reader`, `Writer`, `StringReader`, `StringWriter`, `string-reader`, `string-writer`, `reader?`, `writer?`.                                                                                                                                |
+| `clozy.process`     | `capture`, `run`, `start`, `collect`, `kill`.                                                                                                                                                                                                           |
+| `clozy.signal`      | `on-signal`, `reset-signal`, `ignore-signal`.                                                                                                                                                                                                           |
+| `clojure.set`       | `union intersection difference subset? superset? select map-invert`                                                                                                                                                                                     |
+| `clojure.math`      | `PI E sqrt floor ceil sin exp log pow round nan? infinite?`                                                                                                                                                                                             |
+| `clojure.edn`       | `read-string`, `read-all`                                                                                                                                                                                                                               |
+| `clojure.data.json` | `read-str`, `write-str`                                                                                                                                                                                                                                 |
+| `clojure.test`      | `deftest deftest- with-test is are testing use-fixtures run-tests run-all-tests test-var test-vars run-test-var run-test-vars`, see below                                                                                                               |
+| `clojure.core`      | The core functions: `clojure.core/inc` is `inc`.                                                                                                                                                                                                        |
+| `clojure.string`    | `join split split-lines trim triml trimr trim-newline blank? upper-case lower-case capitalize starts-with? ends-with? includes? index-of last-index-of replace replace-first reverse escape re-quote-replacement glob-match? display-width slice-width` |
 
 The shaker removes from a program the code that it does not use, so a
 library costs nothing when you do not call it.

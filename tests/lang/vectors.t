@@ -5,6 +5,7 @@ around the points where the tree grows: 32 (a full tail), 64, 1024 + 32,
 32768 + 32.
 
   $ cat > test.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (defn by-conj [n] (loop [i 0 acc []] (if (< i n) (recur (+ i 1) (conj acc i)) acc)))
   > (defn check [n]
   >   (let [a (vec (range n))
@@ -19,7 +20,7 @@ around the points where the tree grows: 32 (a full tail), 64, 1024 + 32,
   >   (let [r (check n)]
   >     (when-not (and (first r) (nth r 3) (nth r 5) (nth r 6)) (println "WRONG" n r))))
   > (println (check 1057) (check 32801))
-  > (println (reduce + (map count (string/split (string/join "," (range 5000)) ","))))
+  > (println (reduce + (map count (str/split (str/join "," (range 5000)) ","))))
   > EOF
   $ clozy run test.clj
   [true 1057 1056 true 1126 true true] [true 32801 32800 true 32870 true true]

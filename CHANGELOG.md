@@ -4,16 +4,22 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Replace the built-in `string/` namespace with the embedded
+  `clojure.string` library (`src/string.clj`, ADR 0019). Require it with
+  `(:require [clojure.string :as str])` like the other bundled libraries.
+  Direct `clojure.string/...` calls, `::str/kw`, `resolve`, and compile-time
+  `:refer` checks now work as in Clojure, and `string` is no longer a
+  reserved namespace. `glob-match?`, `display-width`, and `slice-width`
+  remain in `clojure.string`.
 - Make `user` and `clojure.core` normal prefixed namespaces (`user/name`,
-  `clojure.core/name`). Every namespace uses `ns/name` now (except
-  `clojure.string`, which maps to `string`). Definitions in `user` no longer
-  shadow `clojure.core` functions or macros, `def-` and `defn-` in `user`
-  are private to other namespaces, and `user` checks `UsedBeforeDefinition`
-  like every other namespace. Type, record, and stack-trace names include
-  their namespace prefix (`user/Point`, `clojure.core/inc`), `resolve`
-  returns `'clojure.core/name` for core definitions, and locals named after
-  core functions are no longer renamed in the output. `(ns clojure.core)`
-  and `(ns clojure.string)` are now rejected with `BadNs`.
+  `clojure.core/name`). Every namespace uses `ns/name` now. Definitions in
+  `user` no longer shadow `clojure.core` functions or macros, `def-` and
+  `defn-` in `user` are private to other namespaces, and `user` checks
+  `UsedBeforeDefinition` like every other namespace. Type, record, and
+  stack-trace names include their namespace prefix (`user/Point`,
+  `clojure.core/inc`), `resolve` returns `'clojure.core/name` for core
+  definitions, and locals named after core functions are no longer renamed
+  in the output. `(ns clojure.core)` is now rejected with `BadNs`.
 - Return `'user/name` keys from `load-file` for files in `user` (instead of
   unqualified `'name`), and let `:forms` start with an `ns` form to set the
   namespace and require libraries (including files on disk) for `:forms` and

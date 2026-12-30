@@ -491,24 +491,23 @@ test "load-file supports an ns form in :forms" {
         \\                  '(defn twice [x] (* 2 x))]})
         \\(def m2 (load-file "tests/load/filters.clj" env))
         \\(println (sort (keys m2)) ((get m2 'my.filters/filter-doubled) 21))
-        \\(mapv (fn [bad]
-        \\        (println (try (load-file "tests/load/lib.clj" bad) (catch e (:error e)))))
-        \\      [{:forms ['(ns clojure.core)]} {:forms ['(ns string)]}])
+        \\(println (try (load-file "tests/load/lib.clj" {:forms ['(ns clojure.core)]}) (catch e (:error e))))
     );
     defer std.testing.allocator.free(out);
     try std.testing.expectEqualStrings(
         "(my.plugin/add-base my.plugin/base my.plugin/shout my.plugin/squares) 102\n" ++
             "(my.filters/filter-all my.filters/filter-doubled my.filters/filter-web my.filters/helper my.filters/wanted) 42\n" ++
-            ":CompileFailed\n:CompileFailed\n",
+            ":CompileFailed\n",
         out,
     );
 }
 
 test "load-file failures are errors that the program can catch" {
     const out = try runLoading(
+        \\(require '[clojure.string :as str])
         \\(defn show [path]
         \\  (try (load-file path)
-        \\       (catch e (println (:error e) (string/includes? (:message e) path)))))
+        \\       (catch e (println (:error e) (str/includes? (:message e) path)))))
         \\(show "tests/load/missing.clj")
         \\(show "tests/load/broken.clj")
         \\(println (try (load-file "tests/load/broken.clj") (catch e (:message e))))
@@ -547,7 +546,8 @@ test "load-file gives a map when the file replaces assoc and hash-map" {
 test "load-file takes forms with big strings" {
     // A string of 4096 bytes or more goes to the host by reference, except for `%load-module`.
     const out = try runLoading(
-        \\(def big (string/join (map (fn [_] "x") (range 5000))))
+        \\(require '[clojure.string :as str])
+        \\(def big (str/join (map (fn [_] "x") (range 5000))))
         \\(def m (load-file "tests/load/lib.clj" {:forms [(list 'def 'text big)]}))
         \\(println (sort (keys m)))
     );

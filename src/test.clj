@@ -1,7 +1,8 @@
 ; This file is a derivative of clojure.test, Copyright (c) Rich Hickey. It is
 ; distributed under the Eclipse Public License 1.0. See
 ; THIRD-PARTY-NOTICES.md for the license text.
-(ns clojure.test)
+(ns clojure.test
+  (:require [clojure.string :as str]))
 
 ; The parts of clojure.test that the clojure.core test suite uses. clozy has
 ; no vars and no *ns*, so deftest registers each test with the name of its
@@ -18,7 +19,7 @@
 (def- current-test (atom nil))
 
 (defn testing-contexts-str []
-  (string/join " " (reverse @contexts)))
+  (str/join " " (reverse @contexts)))
 
 (defn push-context! [s]
   (swap! contexts conj s))

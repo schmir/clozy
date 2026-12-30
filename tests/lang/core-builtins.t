@@ -111,6 +111,7 @@ Collections, sequence helpers, and type checks.
 Strings, printing helpers, and >64 arguments to str/pr-str/format.
 
   $ cat > test.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (println "print-str"
   >   (pr-str (print-str nil "a" 1))
   >   (pr-str (println-str nil "a")))
@@ -119,16 +120,16 @@ Strings, printing helpers, and >64 arguments to str/pr-str/format.
   >   (count (apply pr-str (repeat 100 1)))
   >   (count (apply format (apply str (repeat 80 "%d")) (range 80))))
   > (println "replace-empty"
-  >   (pr-str (string/replace "x" "" "y"))
-  >   (pr-str (string/replace "x" "" "yy"))
-  >   (pr-str (string/replace "" "" "")))
+  >   (pr-str (str/replace "x" "" "y"))
+  >   (pr-str (str/replace "x" "" "yy"))
+  >   (pr-str (str/replace "" "" "")))
   > (println "coerce"
-  >   (string/upper-case :asdf)
-  >   (string/lower-case :ASDF)
-  >   (string/capitalize 1)
-  >   (string/starts-with? 'ab "a")
-  >   (string/ends-with? 'ab "b")
-  >   (string/replace :foo "foo" "bar"))
+  >   (str/upper-case :asdf)
+  >   (str/lower-case :ASDF)
+  >   (str/capitalize 1)
+  >   (str/starts-with? 'ab "a")
+  >   (str/ends-with? 'ab "b")
+  >   (str/replace :foo "foo" "bar"))
   > EOF
   $ clozy run test.clj
   print-str "nil a 1" "nil a\n"

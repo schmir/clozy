@@ -4,7 +4,7 @@ clozy.io provides Closeable, Reader, StringReader, Writer, StringWriter,
 and hooks clojure.core/slurp and clojure.core/spit.
 
   $ cat > test.clj <<'EOF'
-  > (ns test.io (:require [clozy.io :as io]))
+  > (ns test.io (:require [clozy.io :as io] [clojure.string :as str]))
   > (println (slurp (io/string-reader "already open"))
   >          (pr-str (slurp (io/string-reader "")))
   >          (pr-str (slurp (io/->StringReader "a\nb"))))
@@ -29,7 +29,7 @@ and hooks clojure.core/slurp and clojure.core/spit.
   >   (prn [(io/read-char r2) (io/read-line r2) (io/read-all r2)])
   >   (prn [(io/read-char r3) (io/read-all r3)]))
   > ;; Reading many lines stays linear.
-  > (let [r (io/string-reader (string/join "\n" (repeat 5000 "line")))]
+  > (let [r (io/string-reader (str/join "\n" (repeat 5000 "line")))]
   >   (println (loop [n 0] (if (io/read-line r) (recur (+ n 1)) n))))
   > (let [r (io/string-reader "x")]
   >   (io/close r)

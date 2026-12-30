@@ -1085,7 +1085,7 @@ fn clampedFrom(x: Value, max: usize) usize {
     return @min(@as(usize, @intCast(n)), max + 1);
 }
 
-/// (string/index-of s needle) or (string/index-of s needle from): the number
+/// (%str-index-of s needle) or (%str-index-of s needle from): the number
 /// of the first character where needle starts, or nil. Numbers count characters.
 fn bIndexOf(fp: u32) callconv(.c) Value {
     needRange(2, 3);
@@ -1113,13 +1113,13 @@ fn bLastIndexOf(fp: u32) callconv(.c) Value {
     return v.fix(@intCast(utf8.indexAt(s, i)));
 }
 
-/// (string/display-width s): the columns that the text takes on a terminal.
+/// (%str-display-width s): the columns that the text takes on a terminal.
 fn bDisplayWidth(fp: u32) callconv(.c) Value {
     need(1);
     return v.fix(@intCast(utf8.displayWidth(stringArg(arg(fp, 0)))));
 }
 
-/// (string/slice-width s columns): the longest start of the string that fits
+/// (%str-slice-width s columns): the longest start of the string that fits
 /// in that many columns.
 fn bSliceWidth(fp: u32) callconv(.c) Value {
     need(2);
@@ -1501,24 +1501,24 @@ const core_table = [_]Builtin{
     .{ .name = "deref", .f = &bDeref },
     .{ .name = "reset!", .f = &bReset },
     .{ .name = "compare-and-set!", .f = &bCompareAndSet },
-    .{ .name = "string/join", .f = &bJoin },
-    .{ .name = "string/split", .f = &bSplit },
-    .{ .name = "string/trim", .f = trimmedFn(true, true) },
-    .{ .name = "string/triml", .f = trimmedFn(true, false) },
-    .{ .name = "string/trimr", .f = trimmedFn(false, true) },
-    .{ .name = "string/blank?", .f = &bBlank },
-    .{ .name = "string/upper-case", .f = caseFn(.upper) },
-    .{ .name = "string/lower-case", .f = caseFn(.lower) },
-    .{ .name = "string/capitalize", .f = caseFn(.capitalize) },
-    .{ .name = "string/starts-with?", .f = &bStartsWith },
-    .{ .name = "string/ends-with?", .f = &bEndsWith },
-    .{ .name = "string/includes?", .f = &bIncludes },
-    .{ .name = "string/index-of", .f = &bIndexOf },
-    .{ .name = "string/last-index-of", .f = &bLastIndexOf },
-    .{ .name = "string/replace", .f = replaceFn(true) },
-    .{ .name = "string/replace-first", .f = replaceFn(false) },
-    .{ .name = "string/reverse", .f = &bReverseString },
-    .{ .name = "string/glob-match?", .f = &bGlobMatch },
+    .{ .name = "%str-join", .f = &bJoin },
+    .{ .name = "%str-split", .f = &bSplit },
+    .{ .name = "%str-trim", .f = trimmedFn(true, true) },
+    .{ .name = "%str-triml", .f = trimmedFn(true, false) },
+    .{ .name = "%str-trimr", .f = trimmedFn(false, true) },
+    .{ .name = "%str-blank?", .f = &bBlank },
+    .{ .name = "%str-upper-case", .f = caseFn(.upper) },
+    .{ .name = "%str-lower-case", .f = caseFn(.lower) },
+    .{ .name = "%str-capitalize", .f = caseFn(.capitalize) },
+    .{ .name = "%str-starts-with?", .f = &bStartsWith },
+    .{ .name = "%str-ends-with?", .f = &bEndsWith },
+    .{ .name = "%str-includes?", .f = &bIncludes },
+    .{ .name = "%str-index-of", .f = &bIndexOf },
+    .{ .name = "%str-last-index-of", .f = &bLastIndexOf },
+    .{ .name = "%str-replace", .f = replaceFn(true) },
+    .{ .name = "%str-replace-first", .f = replaceFn(false) },
+    .{ .name = "%str-reverse", .f = &bReverseString },
+    .{ .name = "%str-glob-match?", .f = &bGlobMatch },
     .{ .name = "format", .f = &bFormat },
     .{ .name = "parse-long", .f = &bParseLong },
     .{ .name = "compare", .f = &bCompare },
@@ -1555,9 +1555,9 @@ const core_table = [_]Builtin{
     .{ .name = "bit-not", .f = &bBitNot },
     .{ .name = "bit-shift-left", .f = &bBitShiftLeft },
     .{ .name = "bit-shift-right", .f = &bBitShiftRight },
-    .{ .name = "string/trim-newline", .f = &bTrimNewline },
-    .{ .name = "string/display-width", .f = &bDisplayWidth },
-    .{ .name = "string/slice-width", .f = &bSliceWidth },
+    .{ .name = "%str-trim-newline", .f = &bTrimNewline },
+    .{ .name = "%str-display-width", .f = &bDisplayWidth },
+    .{ .name = "%str-slice-width", .f = &bSliceWidth },
     .{ .name = "%sort-vector", .f = &bSortVector },
     .{ .name = "identical?", .f = &bIdentical },
     .{ .name = "volatile?", .f = isKindFn(v.Kind.atom) },
@@ -1576,7 +1576,6 @@ const core_table = [_]Builtin{
     .{ .name = "%str", .f = &bStr },
     .{ .name = "%str-try", .f = &bStrTry },
     .{ .name = "%join-try", .f = &bJoinTry },
-    .{ .name = "%string/join", .f = &bJoin },
     .{ .name = "%format-try", .f = &bFormatTry },
     .{ .name = "%format", .f = &bFormat },
     .{ .name = "%tostring-fn", .f = &bToStringFn },
@@ -1586,8 +1585,6 @@ const core_table = [_]Builtin{
     .{ .name = "re-matches", .f = &bReMatches },
     .{ .name = "re-seq", .f = &bReSeq },
     .{ .name = "%re-parts", .f = &bReParts },
-    .{ .name = "%string/replace", .f = replaceFn(true) },
-    .{ .name = "%string/replace-first", .f = replaceFn(false) },
     .{ .name = "%flag-type!", .f = &bFlagType },
 };
 

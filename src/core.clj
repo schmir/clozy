@@ -341,39 +341,6 @@
     (if (%lazy? x) (seq (%lazy-vec x)) (seq x))
     x))
 
-(defn string/join
-  ([coll]
-   (let [coll (%as-seq coll)
-         r (%join-try coll)]
-     (if r r (%string/join (%map-str-args coll)))))
-  ([sep coll]
-   (let [coll (%as-seq coll)
-         r (%join-try sep coll)]
-     (if r r (%string/join (%str-arg sep) (%map-str-args coll))))))
-
-; The text with each match of re (or the first, when n is 1) replaced by what f
-; gives for the match. f gets what re-find gives.
-(defn %replace-fn [s re f n]
-  (let [p (%re-parts re s n)
-        gaps (nth p 0)
-        found (nth p 1)]
-    (loop [i 0
-           acc []]
-      (if (< i (count found))
-        (recur (+ i 1) (conj (conj acc (nth gaps i)) (str (f (nth found i)))))
-        (string/join "" (conj acc (nth gaps i)))))))
-
-; The replacement is a string, or with a regular expression, a function.
-(defn string/replace [s match replacement]
-  (if (fn? replacement)
-    (%replace-fn (str s) match replacement -1)
-    (%string/replace s match replacement)))
-
-(defn string/replace-first [s match replacement]
-  (if (fn? replacement)
-    (%replace-fn (str s) match replacement 1)
-    (%string/replace-first s match replacement)))
-
 ; Check the [pattern expr] vector of a single-binding macro and, when given,
 ; the else forms after it.
 (defn %check-binding
@@ -1033,7 +1000,7 @@
 (defn namespace [x]
   (if (or (keyword? x) (symbol? x))
     (let [n (if (keyword? x) (subs (str x) 1) (str x))
-          i (string/index-of n "/")]
+          i (%str-index-of n "/")]
       (when (and i (not= n "/")) (subs n 0 i)))
     (%type-mismatch)))
 (defn ident? [x] (or (keyword? x) (symbol? x)))
@@ -1452,25 +1419,6 @@
 (defn bit-flip [x n] (bit-xor x (bit-shift-left 1 n)))
 (defn bit-test [x n] (not= 0 (bit-and (bit-shift-right x n) 1)))
 
-; Strings. They are in the namespace string, which clojure.string names.
-
-; The lines of s. A line ends with "\n" or "\r\n". Empty lines at the end are
-; not in the result. The search for one character is fast, the search for
-; "\r\n" is slow, so the replace is done only when it can change s.
-(defn string/split-lines [s]
-  (string/split (if (string/includes? s "\r") (string/replace s "\r\n" "\n") s) "\n"))
-
-; s with a backslash before each backslash and each dollar sign.
-(defn string/re-quote-replacement [s]
-  (string/replace (string/replace s "\\" "\\\\") "$" "\\$"))
-
-; cmap is a map or a function. It gets each character as a string of one
-; character, and gives its replacement, or nil to keep the character.
-(defn string/escape [s cmap]
-  (if (and (string? s) (or (map? cmap) (%callable? cmap)))
-    (string/join (map (fn [c] (let [r (cmap c)] (if (nil? r) c r))) s))
-    (%type-mismatch)))
-
 ; Printing
 
 (defn print
@@ -1517,7 +1465,7 @@
 (defn newline [] (println))
 (defn flush [] nil)
 (defn printf [fmt & args] (print (apply format fmt args)))
-(defn print-str [& args] (string/join " " (map (fn [x] (if (nil? x) "nil" (str x))) args)))
+(defn print-str [& args] (%str-join " " (map (fn [x] (if (nil? x) "nil" (str x))) args)))
 (defn prn-str [& args] (str (apply pr-str args) "\n"))
 (defn println-str [& args] (str (apply print-str args) "\n"))
 
@@ -2421,14 +2369,14 @@
            out []]
       (cond
         (not (%lazy? n))
-          (str "(" (string/join " " (into out (map p n))) ")")
+          (str "(" (%str-join " " (into out (map p n))) ")")
         (not (-lready? n))
-          (str "(" (string/join " " (conj out "...")) ")")
+          (str "(" (%str-join " " (conj out "...")) ")")
         :else
           (let [v (-lsval n)]
             (cond
               (nil? v)
-                (str "(" (string/join " " out) ")")
+                (str "(" (%str-join " " out) ")")
               (identical? v n)
                 (recur (-lrest n) (conj out (p (-lfirst n))))
               :else

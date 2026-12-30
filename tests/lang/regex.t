@@ -51,11 +51,12 @@ re-matches must match all of the text.
 re-seq gives a list of the matches. The time is linear in the text, so there is no catastrophic backtracking.
 
   $ cat > test.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (println (pr-str (re-seq #"\d+" "ab 123 cd 45")))
   > (println (pr-str (re-seq #"(\w)(\d)" "a1 b2 c")))
   > (println (pr-str (re-seq #"z" "abc")))
-  > (println (count (re-seq #"o" (string/join (repeat 100000 "o")))))
-  > (println (pr-str (re-find #"(a+)+$" (str (string/join (repeat 5000 "a")) "b"))))
+  > (println (count (re-seq #"o" (str/join (repeat 100000 "o")))))
+  > (println (pr-str (re-find #"(a+)+$" (str (str/join (repeat 5000 "a")) "b"))))
   > EOF
   $ clozy run test.clj
   ("123" "45")
@@ -64,17 +65,18 @@ re-seq gives a list of the matches. The time is linear in the text, so there is 
   100000
   nil
 
-string/split takes a pattern, and follows Java: a limit, and no empty pieces at the end.
+clojure.string/split takes a pattern, and follows Java: a limit, and no empty pieces at the end.
 
   $ cat > test.clj <<'EOF'
-  > (println (pr-str (string/split "a1b22c" #"\d+")))
-  > (println (pr-str (string/split "a, b,  c" #",\s*")))
-  > (println (pr-str (string/split "abc" #"")))
-  > (println (pr-str (string/split "a,b,,," #",")))
-  > (println (pr-str (string/split "a,b,,," #"," -1)))
-  > (println (pr-str (string/split "a,b,c" #"," 2)))
-  > (println (pr-str (string/split "" #",")))
-  > (println (pr-str (string/split "xaxb" #"x")))
+  > (require '[clojure.string :as str])
+  > (println (pr-str (str/split "a1b22c" #"\d+")))
+  > (println (pr-str (str/split "a, b,  c" #",\s*")))
+  > (println (pr-str (str/split "abc" #"")))
+  > (println (pr-str (str/split "a,b,,," #",")))
+  > (println (pr-str (str/split "a,b,,," #"," -1)))
+  > (println (pr-str (str/split "a,b,c" #"," 2)))
+  > (println (pr-str (str/split "" #",")))
+  > (println (pr-str (str/split "xaxb" #"x")))
   > EOF
   $ clozy run test.clj
   ["a" "b" "c"]
@@ -86,19 +88,20 @@ string/split takes a pattern, and follows Java: a limit, and no empty pieces at 
   [""]
   ["" "a" "b"]
 
-string/replace takes a pattern. A replacement has $n and ${name} for groups.
+clojure.string/replace takes a pattern. A replacement has $n and ${name} for groups.
 
   $ cat > test.clj <<'EOF'
-  > (println (pr-str (string/replace "a1b22" #"\d+" "#")))
-  > (println (pr-str (string/replace "a1b22" #"\d" "<$0>")))
-  > (println (pr-str (string/replace "john smith" #"(\w+) (\w+)" "$2, $1")))
-  > (println (pr-str (string/replace "john smith" #"(?P<f>\w+) (?P<l>\w+)" "${l} ${f}")))
-  > (println (pr-str (string/replace "a.b" #"\." (string/re-quote-replacement "$"))))
-  > (println (pr-str (string/replace-first "a1b22" #"\d+" "#")))
-  > (println (pr-str (string/replace "héllo wörld" #"(?i)Ö" "o")))
-  > (println (pr-str (string/replace "abc" #"x*" "-")))
-  > (println (pr-str (string/replace "abc" #"x" "-")))
-  > (println (pr-str (try (string/replace "a" #"a" "$2") (catch :default e (:message e)))))
+  > (require '[clojure.string :as str])
+  > (println (pr-str (str/replace "a1b22" #"\d+" "#")))
+  > (println (pr-str (str/replace "a1b22" #"\d" "<$0>")))
+  > (println (pr-str (str/replace "john smith" #"(\w+) (\w+)" "$2, $1")))
+  > (println (pr-str (str/replace "john smith" #"(?P<f>\w+) (?P<l>\w+)" "${l} ${f}")))
+  > (println (pr-str (str/replace "a.b" #"\." (str/re-quote-replacement "$"))))
+  > (println (pr-str (str/replace-first "a1b22" #"\d+" "#")))
+  > (println (pr-str (str/replace "héllo wörld" #"(?i)Ö" "o")))
+  > (println (pr-str (str/replace "abc" #"x*" "-")))
+  > (println (pr-str (str/replace "abc" #"x" "-")))
+  > (println (pr-str (try (str/replace "a" #"a" "$2") (catch :default e (:message e)))))
   > EOF
   $ clozy run test.clj
   "a#b#"
@@ -115,10 +118,11 @@ string/replace takes a pattern. A replacement has $n and ${name} for groups.
 A function can make the replacement.
 
   $ cat > test.clj <<'EOF'
-  > (println (pr-str (string/replace "a1b22" #"\d+" (fn [m] (str "<" m ">")))))
-  > (println (pr-str (string/replace "john smith" #"(\w)(\w+)" (fn [[_ a b]] (str (string/upper-case a) b)))))
-  > (println (pr-str (string/replace-first "a1b22" #"\d+" (fn [m] "X"))))
-  > (println (pr-str (string/replace "aaa" "a" "b")))
+  > (require '[clojure.string :as str])
+  > (println (pr-str (str/replace "a1b22" #"\d+" (fn [m] (str "<" m ">")))))
+  > (println (pr-str (str/replace "john smith" #"(\w)(\w+)" (fn [[_ a b]] (str (str/upper-case a) b)))))
+  > (println (pr-str (str/replace-first "a1b22" #"\d+" (fn [m] "X"))))
+  > (println (pr-str (str/replace "aaa" "a" "b")))
   > EOF
   $ clozy run test.clj
   "a<1>b<22>"

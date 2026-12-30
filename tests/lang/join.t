@@ -3,10 +3,11 @@
 join makes the text at once, and still prints what is not a string.
 
   $ cat > test.clj <<'EOF'
-  > (println (pr-str (string/join "," ["a" "b" "c"])) (pr-str (string/join "" [])) (pr-str (string/join "-" ["x"])))
-  > (println (pr-str (string/join "," ["a" nil "c"])) (pr-str (string/join "," [1 :k "s" nil [2]])) (pr-str (string/join :sep ["a" "b"])))
-  > (println (pr-str (string/join ["a" "é" "日"])) (count (string/join "" (repeat 100000 "0123456789"))))
-  > (println (pr-str (string/join ", " (map str (range 5)))))
+  > (require '[clojure.string :as str])
+  > (println (pr-str (str/join "," ["a" "b" "c"])) (pr-str (str/join "" [])) (pr-str (str/join "-" ["x"])))
+  > (println (pr-str (str/join "," ["a" nil "c"])) (pr-str (str/join "," [1 :k "s" nil [2]])) (pr-str (str/join :sep ["a" "b"])))
+  > (println (pr-str (str/join ["a" "é" "日"])) (count (str/join "" (repeat 100000 "0123456789"))))
+  > (println (pr-str (str/join ", " (map str (range 5)))))
   > EOF
   $ clozy run test.clj
   "a,b,c" "" "x"

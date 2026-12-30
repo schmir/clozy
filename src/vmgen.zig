@@ -1609,12 +1609,10 @@ const builtin_ids = blk: {
     const hostops = @import("rt/hostops.zig").list;
     const KV = struct { []const u8, usize };
     var kvs: [rt_names.core.len + hostops.len]KV = undefined;
-    // Names that already have a namespace prefix (string/, %string/, os/) skip core_prefix;
-    // add any new namespaced builtin prefix here too.
     for (rt_names.core, 0..) |n, i| {
-        const full = if (std.mem.startsWith(u8, n, "string/") or std.mem.startsWith(u8, n, "%string/")) n else core_prefix ++ n;
-        kvs[i] = .{ full, i };
+        kvs[i] = .{ core_prefix ++ n, i };
     }
+    // Host ops that already have an `os/` namespace prefix skip core_prefix.
     for (hostops, 0..) |op, i| {
         const full = if (std.mem.startsWith(u8, op.program, "os/")) op.program else core_prefix ++ op.program;
         kvs[rt_names.core.len + i] = .{ full, rt_names.core.len + i };

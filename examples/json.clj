@@ -8,7 +8,8 @@
 ; The keys of an object are strings. The writer gives them back in the order
 ; of the map, which is not always the order of the file.
 (ns user
-  (:require [clojure.data.json :as json]))
+  (:require [clojure.data.json :as json]
+            [clojure.string :as str]))
 
 (def sample
   "{\"name\": \"clozy\", \"tags\": [\"lisp\", \"wasm\"], \"stable\": false, \"version\": {\"major\": 0, \"minor\": 1}, \"ratio\": 0.75, \"parent\": null}")
@@ -17,7 +18,7 @@
   (loop [lines []]
     (if-some [line (read-line)]
       (recur (conj lines line))
-      (string/join "\n" lines))))
+      (str/join "\n" lines))))
 
 (defn read-text [path]
   (cond

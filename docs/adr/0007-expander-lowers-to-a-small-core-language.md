@@ -11,9 +11,8 @@ namespaces, destructuring, syntax-quote, macros, `:pre`/`:post`,
 
 Namespaces are resolved completely at compile time by renaming. Every
 namespace—including `clojure.core` and `user`—uses `ns/name`
-(`clojure.core/inc`, `user/foo`, `a.b/name`). `clojure.string` maps to the
-built-in `string` namespace of the runtime. There are no vars and no `*ns*`
-at run time; `#'x` compiles to code that throws `Unsupported`.
+(`clojure.core/inc`, `user/foo`, `a.b/name`). There are no vars and no
+`*ns*` at run time; `#'x` compiles to code that throws `Unsupported`.
 
 Lowering everything in the expander keeps the code generator simple: it
 never needs to know about namespaces, destructuring patterns, or macros.

@@ -22,7 +22,7 @@ with the names of the locals where it is used.
   > ((let [a 1 b 2] (fn [c] (println (info (+ 1 2))))) 3)
   > EOF
   $ clozy run -I lib main.clj
-  clojure.core/abs app.main/mine app.util/helper string/join clojure.core/when clojure.core//
+  clojure.core/abs app.main/mine app.util/helper clojure.string/join clojure.core/when clojure.core//
   nil nil nil
   app.main/later
   [(info (+ 1 2)) (a b c)]

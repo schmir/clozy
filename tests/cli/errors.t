@@ -102,9 +102,10 @@ A packed program whose payload is damaged says so, and ends with 1. Bytes
 inside the compressed payload are overwritten before the first run.
 
   $ cat > damaged.clj <<'EOF2'
+  > (require '[clojure.string :as str])
   > (defn f [x] (str "value " x " " (pr-str {:a [1 2 3] :b "text"})))
   > (println (f 1) (frequencies [1 1 2]) (group-by odd? (range 10)) (sort-by - [3 1 2]))
-  > (println (count (map inc (range 10))) (reduce + (filter odd? (range 100))) (string/join "," ["a" "b"]))
+  > (println (count (map inc (range 10))) (reduce + (filter odd? (range 100))) (str/join "," ["a" "b"]))
   > EOF2
   $ clozy build damaged.clj -o damaged
   $ clozy build damaged.clj -o damaged-full --with-compiler

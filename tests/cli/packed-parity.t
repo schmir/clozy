@@ -3,6 +3,7 @@ builtins, collections, strings, transducers, macros, and I/O.
 
   $ . "$TESTDIR/../setup.sh"
   $ cat > parity.clj <<'EOF'
+  > (require '[clojure.string :as str])
   > (defn err [f] (try (f) :ok (catch e (:error e))))
   > (defonce once-val 10)
   > (defonce once-val 20)
@@ -33,9 +34,9 @@ builtins, collections, strings, transducers, macros, and I/O.
   >   (count (apply str (repeat 200 "ab")))
   >   (count (apply pr-str (repeat 100 1)))
   >   (count (apply format (apply str (repeat 80 "%d")) (range 80)))
-  >   (pr-str (string/replace "x" "" "y"))
-  >   (string/upper-case :abc)
-  >   (string/starts-with? 'ab "a"))
+  >   (pr-str (str/replace "x" "" "y"))
+  >   (str/upper-case :abc)
+  >   (str/starts-with? 'ab "a"))
   > (println "xform/mac"
   >   (transduce (comp (filter odd?) (map #(* % 10))) conj [] (range 6))
   >   (sequence (comp (map +) (take 2)) [1 2 3] [10 20 30])

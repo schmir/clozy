@@ -200,6 +200,6 @@ Built-in namespaces cannot be entered with ns.
   $ printf '(ns clojure.core)\n' > bad-core.clj
   $ clozy run bad-core.clj 2>&1 | head -1
   compile error: bad-core.clj:1:1: BadNs: cannot use built-in namespace clojure.core
-  $ printf '(ns clojure.string)\n' > bad-str.clj
-  $ clozy run bad-str.clj 2>&1 | head -1
-  compile error: bad-str.clj:1:1: BadNs: cannot use built-in namespace clojure.string
+  $ printf '(ns string)\n(defn ok [] 1)\n(println (string/ok))\n' > ns-string.clj
+  $ clozy run ns-string.clj
+  1

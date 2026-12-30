@@ -3,10 +3,10 @@
 Status: accepted
 
 `core.clj` and the libraries `babashka.fs`, `babashka.cli`, `clozy.io`,
-`clozy.process`, `clozy.signal`, `clojure.set`, `clojure.math`,
-`clojure.edn`, `clojure.data.json`, and `clojure.test` live as Clozy source
-files in `src/`, embedded via `@embedFile` (`src/lang.zig` and
-`embedded_namespaces` in `src/expand.zig`). They are expanded and pruned
+`clozy.process`, `clozy.signal`, `clojure.set`, `clojure.string`,
+`clojure.math`, `clojure.edn`, `clojure.data.json`, and `clojure.test` live
+as Clozy source files in `src/`, embedded via `@embedFile` (`src/lang.zig`
+and `embedded_namespaces` in `src/expand.zig`). They are expanded and pruned
 alongside user code (ADR 0009), with `core.clj` pre-expanded at build time
 (ADR 0010).
 

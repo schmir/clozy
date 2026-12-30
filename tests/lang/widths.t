@@ -3,8 +3,9 @@
 Widths on a terminal. Standard output is not a terminal here, so os/columns gives nil.
 
   $ cat > test.clj <<'EOF'
-  > (println (string/display-width "héllo") (string/display-width "日本語") (string/display-width "a😀b") (string/display-width "é") (string/display-width ""))
-  > (println (string/slice-width "日本語abc" 5) "|" (string/slice-width "hello" 3) "|" (string/slice-width "hello" 0) "|" (string/slice-width "日本" 3) "|" (string/slice-width "hi" 9))
+  > (require '[clojure.string :as str])
+  > (println (str/display-width "héllo") (str/display-width "日本語") (str/display-width "a😀b") (str/display-width "é") (str/display-width ""))
+  > (println (str/slice-width "日本語abc" 5) "|" (str/slice-width "hello" 3) "|" (str/slice-width "hello" 0) "|" (str/slice-width "日本" 3) "|" (str/slice-width "hi" 9))
   > (println (os/columns 1) (try (os/columns 3) (catch e (:error e))))
   > EOF
   $ clozy run test.clj

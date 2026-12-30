@@ -4,7 +4,8 @@
 ; Requiring this namespace registers hooks so `clojure.core/slurp` reads any
 ; `Reader` and `clojure.core/spit` writes to any `Writer`. Both close the
 ; stream when it satisfies `Closeable`.
-(ns clozy.io)
+(ns clozy.io
+  (:require [clojure.string :as str]))
 
 (defprotocol Closeable
   "A resource that can be closed."
@@ -29,7 +30,7 @@
 ; ("\n", "\r", "\r\n", or "" for a last line with no ending). Joining them
 ; in turn gives s again. Done once, so each read after it is O(1).
 (defn- split-lines-keep [s]
-  (let [parts (string/split s "\n" -1)
+  (let [parts (str/split s "\n" -1)
         n (count parts)]
     (loop [i 0
            texts []
@@ -40,7 +41,7 @@
             [(subvec texts 0 (- k 1)) (subvec ends 0 (- k 1))]
             [texts ends]))
         (let [nl (if (< (+ i 1) n) "\n" "")
-              cr (string/split (nth parts i) "\r" -1)
+              cr (str/split (nth parts i) "\r" -1)
               m (count cr)
               ; A part that ends in \r before \n gives "" last: join it as \r\n.
               crlf? (and (= nl "\n") (> m 1) (= (nth cr (- m 1)) ""))
@@ -92,13 +93,13 @@
         (nil? texts)
           (closed!)
         :else
-          (let [head (if chars (string/join (subvec chars ci)) "")
+          (let [head (if chars (str/join (subvec chars ci)) "")
                 from (if chars (+ i 1) i)
                 n (count texts)]
             (set! chars nil)
             (set! i n)
             (if (< from n)
-              (str head (string/join (interleave (subvec texts from) (subvec ends from))))
+              (str head (str/join (interleave (subvec texts from) (subvec ends from))))
               head))))
     (read-char [_]
       (when (some? s)
@@ -108,7 +109,7 @@
           (set! ends e)))
       (when (nil? texts) (closed!))
       (when (and (nil? chars) (< i (count texts)))
-        (set! chars (string/split (str (nth texts i) (nth ends i)) "" -1))
+        (set! chars (str/split (str (nth texts i) (nth ends i)) "" -1))
         (set! ci 0))
       (when chars
         (let [c (nth chars ci)]
@@ -127,7 +128,7 @@
       (when (< i (count texts))
         (let [line (if chars
                      (let [k (- (count chars) (count (nth ends i)))]
-                       (if (< ci k) (string/join (subvec chars ci k)) ""))
+                       (if (< ci k) (str/join (subvec chars ci k)) ""))
                      (nth texts i))]
           (set! chars nil)
           (set! i (+ i 1))
@@ -159,7 +160,7 @@
       nil)
   Object
     (toString [_]
-      (string/join chunks)))
+      (str/join chunks)))
 
 (defn string-writer
   "Return a StringWriter that collects written text."

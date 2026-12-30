@@ -153,7 +153,8 @@ Bundled into the compiler via `@embedFile` in `src/lang.zig` and
 - Libraries: `babashka.fs` (`src/fs.clj`), `babashka.cli` (`src/cli.clj`),
   `clozy.io` (`src/io.clj`), `clozy.process` (`src/process.clj`),
   `clozy.signal` (`src/signal.clj`), `clojure.set` (`src/set.clj`),
-  `clojure.math` (`src/math.clj`), `clojure.edn` (`src/edn.clj`),
-  `clojure.data.json` (`src/json.clj`), `clojure.test` (`src/test.clj`).
+  `clojure.string` (`src/string.clj`), `clojure.math` (`src/math.clj`),
+  `clojure.edn` (`src/edn.clj`), `clojure.data.json` (`src/json.clj`),
+  `clojure.test` (`src/test.clj`).
 
 For the decisions behind this design, see [adr/](adr/README.md).

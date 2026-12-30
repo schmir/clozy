@@ -1,4 +1,4 @@
-//! The functions of the string namespace, `format`, `parse-long`, `compare`
+//! The string helper builtins, `format`, `parse-long`, `compare`
 //! and a few others. They follow the functions of the first VM (strings.zig).
 const std = @import("std");
 const v = @import("val.zig");

@@ -23,7 +23,8 @@
 ; - Not here: zip, unzip, gzip, gunzip, owner, creation-time,
 ;   set-creation-time, delete-on-exit, file-time->instant and
 ;   instant->file-time.
-(ns babashka.fs)
+(ns babashka.fs
+  (:require [clojure.string :as str]))
 
 (def path-separator ":")
 (def file-separator "/")
@@ -39,15 +40,15 @@
 ; Repeated slashes become one, and a slash at the end goes, except for the root.
 (defn- squeeze [s]
   (loop [s s]
-    (if (string/includes? s "//") (recur (string/replace s "//" "/")) s)))
+    (if (str/includes? s "//") (recur (str/replace s "//" "/")) s)))
 
 (defn- tidy [s]
   (let [s (squeeze s)]
-    (if (and (> (count s) 1) (string/ends-with? s "/")) (subs s 0 (- (count s) 1)) s)))
+    (if (and (> (count s) 1) (str/ends-with? s "/")) (subs s 0 (- (count s) 1)) s)))
 
 ; The names in a path, without the root and without empty ones.
 (defn- parts [p]
-  (vec (remove empty? (string/split (path-str p) "/"))))
+  (vec (remove empty? (str/split (path-str p) "/"))))
 
 ;; Paths
 
@@ -68,7 +69,7 @@
 
 (def file path)
 
-(defn absolute? [p] (string/starts-with? (path-str p) "/"))
+(defn absolute? [p] (str/starts-with? (path-str p) "/"))
 (defn relative? [p] (not (absolute? p)))
 (defn root [p] (when (absolute? p) "/"))
 (defn cwd [] (os/cwd))
@@ -84,7 +85,7 @@
   "The last name in the path."
   [p]
   (let [s (tidy (path-str p))
-        i (string/last-index-of s "/")]
+        i (str/last-index-of s "/")]
     (cond
       (= s "/")
         ""
@@ -97,7 +98,7 @@
   "The path without its last name, or nil."
   [p]
   (let [s (tidy (path-str p))
-        i (string/last-index-of s "/")]
+        i (str/last-index-of s "/")]
     (cond
       (nil? i)
         nil
@@ -128,8 +129,8 @@
                           :else
                             (conj acc c)))
                       []
-                      (string/split s "/" -1))]
-    (str (if abs "/" "") (string/join "/" names))))
+                      (str/split s "/" -1))]
+    (str (if abs "/" "") (str/join "/" names))))
 
 (defn absolutize
   "The path below the current directory, if it is relative."
@@ -149,7 +150,7 @@
               (if (and (< i (count bc)) (< i (count oc)) (= (nth bc i) (nth oc i)))
                 (recur (+ i 1))
                 i))]
-      (string/join "/" (concat (repeat (- (count bc) n) "..") (drop n oc))))))
+      (str/join "/" (concat (repeat (- (count bc) n) "..") (drop n oc))))))
 
 (defn starts-with?
   "True when the names of `other-path` come first in `this-path`."
@@ -181,10 +182,10 @@
          fname (file-name s)]
      (if ext
        (let [dotted (str "." ext)]
-         (if (and (not= fname dotted) (string/ends-with? fname dotted))
+         (if (and (not= fname dotted) (str/ends-with? fname dotted))
            [(subs s 0 (- (count s) (count dotted))) ext]
            [s nil]))
-       (let [i (string/last-index-of fname ".")]
+       (let [i (str/last-index-of fname ".")]
          (if (and i (pos? i))
            [(subs s 0 (- (count s) (- (count fname) i))) (subs fname (+ i 1))]
            [s nil]))))))
@@ -197,7 +198,7 @@
 (defn split-paths
   "Splits what a PATH variable holds."
   [joined-paths]
-  (vec (string/split (path-str joined-paths) ":")))
+  (vec (str/split (path-str joined-paths) ":")))
 
 (defn exec-paths
   "The directories in the PATH of the program."
@@ -218,10 +219,10 @@
     (cond
       (= s "~")
         (home)
-      (string/starts-with? s "~/")
+      (str/starts-with? s "~/")
         (path (home) (subs s 2))
-      (string/starts-with? s "~")
-        (let [i (string/index-of s "/")]
+      (str/starts-with? s "~")
+        (let [i (str/index-of s "/")]
           (if i
             (path (home (subs s 1 i)) (subs s (+ i 1)))
             (home (subs s 1))))
@@ -263,7 +264,7 @@
   ([p opts] (= :file (:type (stat-of p opts)))))
 
 (defn sym-link? [p] (= :link (:type (os/lstat p))))
-(defn hidden? [p] (string/starts-with? (file-name p) "."))
+(defn hidden? [p] (str/starts-with? (file-name p) "."))
 (defn readable? [p] (os/access p :read))
 (defn writable? [p] (os/access p :write))
 (defn executable? [p] (os/access p :execute))
@@ -351,7 +352,7 @@
   \"size,isDirectory\", as a map with string keys."
   ([p attributes] (read-attributes* p attributes nil))
   ([p attributes opts]
-   (let [colon (string/index-of attributes ":")
+   (let [colon (str/index-of attributes ":")
          view (if colon (subs attributes 0 colon) "basic")
          names (if colon (subs attributes (+ colon 1)) attributes)]
      (when-not (or (= view "basic") (= view "posix"))
@@ -364,7 +365,7 @@
                      (assoc m n (get all n))
                      (throw (ex-info "unknown attribute" {:attribute n}))))
                  {}
-                 (string/split names ",")))))))
+                 (str/split names ",")))))))
 
 (defn read-attributes
   "Like read-attributes*, with keyword keys. :key-fn changes how they are made."
@@ -377,7 +378,7 @@
   "The value of one attribute, such as \"size\" or \"posix:permissions\"."
   ([p attribute] (get-attribute p attribute nil))
   ([p attribute opts]
-   (let [colon (string/index-of attribute ":")
+   (let [colon (str/index-of attribute ":")
          n (if colon (subs attribute (+ colon 1)) attribute)]
      (get (read-attributes* p attribute opts) n))))
 
@@ -392,7 +393,7 @@
   "Sets lastModifiedTime, lastAccessTime or posix:permissions, and gives the path."
   ([p attribute value] (set-attribute p attribute value nil))
   ([p attribute value opts]
-   (let [colon (string/index-of attribute ":")
+   (let [colon (str/index-of attribute ":")
          n (if colon (subs attribute (+ colon 1)) attribute)]
      (cond
        (= n "lastModifiedTime")
@@ -603,9 +604,9 @@
    (let [text (os/slurp file)]
      (if (= text "")
        []
-       (let [lines (string/split text "\n" -1)
+       (let [lines (str/split text "\n" -1)
              lines (if (= (last lines) "") (vec (butlast lines)) lines)]
-         (mapv (fn [l] (if (string/ends-with? l "\r") (subs l 0 (- (count l) 1)) l)) lines))))))
+         (mapv (fn [l] (if (str/ends-with? l "\r") (subs l 0 (- (count l) 1)) l)) lines))))))
 
 (defn write-bytes
   "Writes the string to the file, and gives the path. With :append, adds to it."
@@ -618,7 +619,7 @@
   "Writes the lines, each with a line end, and gives the path."
   ([file lines] (write-lines file lines nil))
   ([file lines opts]
-   (write-bytes file (string/join "" (map (fn [l] (str l "\n")) lines)) opts)))
+   (write-bytes file (str/join "" (map (fn [l] (str l "\n")) lines)) opts)))
 
 (defn update-file
   "Sets the text of the file to (f old-text & xs), and gives the new text.
@@ -641,7 +642,7 @@
        (nil? glob-or-accept)
          entries
        (string? glob-or-accept)
-         (filterv (fn [p] (string/glob-match? glob-or-accept (file-name p))) entries)
+         (filterv (fn [p] (str/glob-match? glob-or-accept (file-name p))) entries)
        :else
          (filterv glob-or-accept entries)))))
 
@@ -658,7 +659,7 @@
         found (atom [])
         walk (fn walk [dir prefix depth]
                (doseq [n (os/list-dir dir)]
-                 (when (or hidden (not (string/starts-with? n ".")))
+                 (when (or hidden (not (str/starts-with? n ".")))
                    (let [full (path dir n)
                          rel (if (= prefix "") n (str prefix "/" n))]
                      (when (matcher rel n) (swap! found conj full))
@@ -676,12 +677,12 @@
   ([root-dir pattern] (match root-dir pattern nil))
   ([root-dir pattern opts]
    (cond
-     (string/starts-with? pattern "regex:")
+     (str/starts-with? pattern "regex:")
        (throw (ex-info "regex patterns are not supported, use glob:" {:pattern pattern}))
-     (string/starts-with? pattern "glob:")
+     (str/starts-with? pattern "glob:")
        (let [body (subs pattern 5)]
          (matching root-dir
-                   (fn [rel n] (or (string/glob-match? body rel) (string/glob-match? body n)))
+                   (fn [rel n] (or (str/glob-match? body rel) (str/glob-match? body n)))
                    opts))
      :else
        (throw (ex-info "the pattern must start with glob:" {:pattern pattern})))))
@@ -694,8 +695,8 @@
   ([root-dir pattern opts]
    (let [recursive (if (contains? opts :recursive)
                      (:recursive opts)
-                     (or (string/includes? pattern "**") (string/includes? pattern "/")))
-         hidden (if (contains? opts :hidden) (:hidden opts) (string/starts-with? pattern "."))]
+                     (or (str/includes? pattern "**") (str/includes? pattern "/")))
+         hidden (if (contains? opts :hidden) (:hidden opts) (str/starts-with? pattern "."))]
      (match root-dir (str "glob:" pattern) (assoc opts :recursive recursive :hidden hidden)))))
 
 (defn walk-file-tree
@@ -779,7 +780,7 @@
   the :paths of the options. A program with a / in it is only looked for as it is."
   ([program] (which-all program nil))
   ([program opts]
-   (let [candidates (if (string/includes? program "/")
+   (let [candidates (if (str/includes? program "/")
                       [program]
                       (map (fn [d] (path d program))
                            (remove empty? (or (:paths opts) (exec-paths)))))]

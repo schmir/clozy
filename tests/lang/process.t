@@ -3,7 +3,7 @@
 Run a program and collect its output.
 
   $ cat > test.clj <<'EOF'
-  > (ns user (:require [clozy.process :as p]))
+  > (ns user (:require [clozy.process :as p] [clojure.string :as str]))
   > (def env {"PATH" "/bin:/usr/bin" "FOO" "bar"})
   > (defn sh [script] (p/capture ["sh" "-c" script] {:env env}))
   > (println (sh "echo out; echo err >&2; exit 3"))
@@ -30,15 +30,15 @@ Run a program and collect its output.
 A program gets text as input, and its output can stay out of the result.
 
   $ cat > test.clj <<'EOF'
-  > (ns user (:require [clozy.process :as p]))
+  > (ns user (:require [clozy.process :as p] [clojure.string :as str]))
   > (def env {"PATH" "/bin:/usr/bin"})
   > (defn run [args opts] (p/capture args (assoc opts :env env)))
   > (defn sh [script opts] (run ["sh" "-c" script] opts))
   > (def echo-back "while IFS= read -r l; do echo \"got:$l\"; done")
   > (println (:out (sh echo-back {:in "hello\nworld\n"})))
   > (println (:out (sh "IFS= read -r l; printf '%s' \"$l\"" {:in "héllo"})))
-  > (println (count (:out (sh "IFS= read -r l; printf '%s' \"$l\"" {:in (string/join "" (repeat 20000 "0123456789"))}))))
-  > (println (:status (sh "exit 3" {:in (string/join "" (repeat 200000 "0123456789"))})))
+  > (println (count (:out (sh "IFS= read -r l; printf '%s' \"$l\"" {:in (str/join "" (repeat 20000 "0123456789"))}))))
+  > (println (:status (sh "exit 3" {:in (str/join "" (repeat 200000 "0123456789"))})))
   > (println (sh "echo hidden; echo err >&2" {:out :null}))
   > (println (sh "echo hidden; echo err >&2" {:out :null :err :null}))
   > (println (p/run ["sh" "-c" "echo hidden; echo hidden2 >&2; exit 4"] {:env env :out :null :err :null}))
@@ -60,7 +60,7 @@ A program gets text as input, and its output can stay out of the result.
 The two steps of capture give the pid while the program runs.
 
   $ cat > test.clj <<'EOF'
-  > (ns user (:require [clozy.process :as p]))
+  > (ns user (:require [clozy.process :as p] [clojure.string :as str]))
   > (def env {"PATH" "/bin:/usr/bin"})
   > (def opts {:env env :in "hi\n"})
   > (def child (p/start ["sh" "-c" "read l; echo got:$l"] opts))

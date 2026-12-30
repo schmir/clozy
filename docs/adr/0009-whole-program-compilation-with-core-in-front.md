@@ -19,8 +19,8 @@ for any `defn` whose name is defined only once.
 - A name defined more than once anywhere in the program is not called
   directly; a local binding with the same name shadows it normally.
 - `core.clj` functions that the runtime also implements as builtins are
-  skipped during core expansion (except `str`, `format`, and `string/join`),
-  so the native builtin wins.
+  skipped during core expansion (except `str` and `format`), so the native
+  builtin wins.
 - Sequences in `core.clj` are eager: sequence functions return lists or the
   empty list. Only an infinite source is lazy (ADR 0025).
 - A packed executable carries only the forms that survive pruning (ADR
