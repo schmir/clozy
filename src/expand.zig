@@ -1322,16 +1322,25 @@ pub const Expander = struct {
                                 .{ .string = name.symbol }
                             else
                                 try e.call("quote", &.{name});
-                            try e.bindPattern(name, try e.getForm(g, lookup, defaultFor(defaults, name.symbol)), out);
+                            // As in Clojure, foo/bar looks up foo/bar and binds bar.
+                            const local: Form = .{ .symbol = unqualified(name.symbol) };
+                            try e.bindPattern(local, try e.getForm(g, lookup, defaultFor(defaults, local.symbol)), out);
                         }
                     } else {
                         const default = if (key == .symbol) defaultFor(defaults, key.symbol) else null;
-                        try e.bindPattern(key, try e.getForm(g, value, default), out);
+                        try e.bindPattern(key, try e.getForm(g, try e.expand(value), default), out);
                     }
                 }
             },
             else => return error.BadForm,
         }
+    }
+
+    /// The name part of a symbol: bar for foo/bar. The symbol / is a name.
+    fn unqualified(name: []const u8) []const u8 {
+        const slash = std.mem.lastIndexOfScalar(u8, name, '/') orelse return name;
+        if (slash == 0 or slash + 1 == name.len) return name;
+        return name[slash + 1 ..];
     }
 
     fn getForm(e: *Expander, coll: Form, key: Form, default: ?Form) Error!Form {

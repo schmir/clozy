@@ -84,3 +84,25 @@ that binds the same name gets the value of the pattern:
   [1 2 3]
   [2 3 5]
   [2 6]
+
+A key expression of a map pattern is expanded, so it can use a macro, a global
+of the namespace and a renamed local. A qualified name in :keys, :strs or :syms
+looks up the whole name and binds the name part, as in Clojure.
+
+  $ cat > test.clj <<'EOF'
+  > (ns app)
+  > (def kk :a)
+  > (println (let [{x (-> :a) y kk} {:a 5}] [x y]))
+  > (println (let [if :a {x (if true if :b)} {:a 5}] x))
+  > (println (let [{:keys [foo/bar a] :or {bar 9}} {:a 1}] [bar a]))
+  > (println (let [{:keys [foo/bar]} {:foo/bar 42}] bar))
+  > (println (let [{:syms [foo/bar]} {'foo/bar 43}] bar))
+  > (println (let [{:strs [foo/bar]} {"foo/bar" 44}] bar))
+  > EOF
+  $ clozy run test.clj
+  [5 5]
+  5
+  [9 1]
+  42
+  43
+  44

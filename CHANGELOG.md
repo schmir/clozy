@@ -4,6 +4,10 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix map destructuring. A key expression, as in `{x (-> :a)}`, is now
+  expanded, so it can use a macro or a global of the namespace. A qualified
+  name in `:keys`, `:strs` or `:syms` binds its name part, so
+  `:keys [foo/bar]` binds `bar`.
 - Fix `loop` with a destructuring pattern. A later value now sees the names
   of an earlier pattern, as in `(loop [[a b] [1 2] c (+ a b)] c)`. The loop
   expands as the `loop` macro of Clojure does.
