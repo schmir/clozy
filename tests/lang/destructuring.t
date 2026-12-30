@@ -66,3 +66,21 @@ break a map pattern.
   4 nil
   5
   [1 1]
+
+A loop binds in order, so a later value sees the names of an earlier pattern.
+It expands as the loop macro of Clojure does, so a plain name after a pattern
+that binds the same name gets the value of the pattern:
+
+  $ cat > test.clj <<'EOF'
+  > (println (loop [[a b] [1 2] c (+ a b)] c))
+  > (println (loop [[a] [1] a 2] a))
+  > (println (loop [[x & more] [1 2 3] acc []] (if x (recur more (conj acc x)) acc)))
+  > (println (loop [i 0 [p q] [1 2]] (if (< i 2) (recur (inc i) [q (+ p q)]) [i p q])))
+  > (println (loop [a 1 [b] [a]] (if (< b 3) (recur (inc a) [(+ a 5)]) [a b])))
+  > EOF
+  $ clozy run test.clj
+  3
+  1
+  [1 2 3]
+  [2 3 5]
+  [2 6]

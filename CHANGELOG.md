@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `loop` with a destructuring pattern. A later value now sees the names
+  of an earlier pattern, as in `(loop [[a b] [1 2] c (+ a b)] c)`. The loop
+  expands as the `loop` macro of Clojure does.
 - Fix a top-level `do`, or a macro expansion, that defines a macro. The
   other forms in it were lost.
 - Fix `wait-fd` with a bad argument. A caught error left the thread waiting,

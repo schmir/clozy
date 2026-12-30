@@ -1359,39 +1359,49 @@ pub const Expander = struct {
         return .{ .list = items };
     }
 
+    /// With a pattern among the bindings, as in Clojure: a let takes the values
+    /// and the patterns apart in order, so a later value sees the names of an
+    /// earlier pattern. The loop binds only plain names. A let inside the loop
+    /// takes the patterns apart again, from the values of each round. A plain
+    /// name is its own loop name, so a pattern before it can change its value
+    /// here, as in the loop macro of Clojure.
     fn loopForm(e: *Expander, args: []const Form) Error!Form {
         if (args.len == 0 or args[0] != .vector or args[0].vector.len % 2 != 0) return error.BadForm;
+        const v = args[0].vector;
+        var has_pattern = false;
+        for (0..v.len / 2) |k| if (v[2 * k] != .symbol) {
+            has_pattern = true;
+        };
+        if (has_pattern) {
+            var outer: std.ArrayList(Form) = .empty;
+            var names: std.ArrayList(Form) = .empty;
+            var inner: std.ArrayList(Form) = .empty;
+            for (0..v.len / 2) |k| {
+                const pattern = v[2 * k];
+                const g: Form = if (pattern == .symbol) pattern else .{ .symbol = try e.gensymName("loop") };
+                try outer.appendSlice(e.arena, &.{ g, v[2 * k + 1] });
+                if (pattern != .symbol) try outer.appendSlice(e.arena, &.{ pattern, g });
+                try names.appendSlice(e.arena, &.{ g, g });
+                try inner.appendSlice(e.arena, &.{ pattern, g });
+            }
+            const inner_let = try e.arena.alloc(Form, 2 + args.len - 1);
+            inner_let[0] = .{ .symbol = "let" };
+            inner_let[1] = .{ .vector = inner.items };
+            @memcpy(inner_let[2..], args[1..]);
+            const loop_form: Form = .{ .list = &.{ .{ .symbol = "loop" }, .{ .vector = names.items }, .{ .list = inner_let } } };
+            return e.expand(.{ .list = &.{ .{ .symbol = "let" }, .{ .vector = outer.items }, loop_form } });
+        }
         const saved = e.locals.items.len;
         defer e.locals.shrinkRetainingCapacity(saved);
-        // The loop binds plain names. A let inside takes a pattern apart.
         var plain: std.ArrayList(Form) = .empty;
-        var patterns: std.ArrayList(Form) = .empty;
-        const v = args[0].vector;
         var i: usize = 0;
         while (i < v.len) : (i += 2) {
             const init_value = try e.expand(v[i + 1]);
             // The name is in scope for the next value, and for the body.
-            if (v[i] == .symbol) {
-                try plain.append(e.arena, .{ .symbol = try e.bindLocal(v[i].symbol) });
-            } else {
-                const g: Form = .{ .symbol = try e.gensymName("loop") };
-                _ = try e.bindLocal(g.symbol);
-                try plain.append(e.arena, g);
-                try patterns.append(e.arena, v[i]);
-                try patterns.append(e.arena, g);
-            }
+            try plain.append(e.arena, .{ .symbol = try e.bindLocal(v[i].symbol) });
             try plain.append(e.arena, init_value);
         }
-        var body: []const Form = undefined;
-        if (patterns.items.len > 0) {
-            const wrapped = try e.arena.alloc(Form, 2 + args.len - 1);
-            wrapped[0] = .{ .symbol = "let" };
-            wrapped[1] = .{ .vector = patterns.items };
-            @memcpy(wrapped[2..], args[1..]);
-            body = try e.expandBody(&.{.{ .list = wrapped }});
-        } else {
-            body = try e.expandBody(args[1..]);
-        }
+        const body = try e.expandBody(args[1..]);
         return e.callWithBindings("loop", plain.items, body);
     }
 
