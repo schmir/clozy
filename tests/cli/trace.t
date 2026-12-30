@@ -49,7 +49,7 @@ the program.
   $ echo '(println (reduce + [1 "a"]))' > lib.clj
   $ clozy run lib.clj
   error: TypeMismatch
-    at reduce-vec (core.clj:*) (glob)
+    at clojure.core/reduce-vec (core.clj:*) (glob)
     at lib.clj:1:10
   [1]
 
@@ -75,7 +75,7 @@ A thread that dies prints its trace, and the other threads go on.
   > CLJ
   $ clozy run thread.clj
   error: TypeMismatch
-    at inc (core.clj:*) (glob)
+    at clojure.core/inc (core.clj:*) (glob)
     at user/work (thread.clj:1:20)
     at fn (thread.clj:2:20)
   main goes on

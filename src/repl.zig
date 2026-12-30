@@ -71,10 +71,10 @@ pub const Session = struct {
         s.machine.gen.cwd = s.cwd;
         s.machine.gen.spans = &s.exp.spans;
 
-        s.slot_1 = try s.defineReplVar("*1");
-        s.slot_2 = try s.defineReplVar("*2");
-        s.slot_3 = try s.defineReplVar("*3");
-        s.slot_e = try s.defineReplVar("*e");
+        s.slot_1 = try s.defineReplVar("*1", "clojure.core/*1");
+        s.slot_2 = try s.defineReplVar("*2", "clojure.core/*2");
+        s.slot_3 = try s.defineReplVar("*3", "clojure.core/*3");
+        s.slot_e = try s.defineReplVar("*e", "clojure.core/*e");
         s.machine.gen.program_globals = s.machine.gen.global_count;
         s.synced_loaded = 0;
         try s.syncSharedNamespaces();
@@ -88,10 +88,10 @@ pub const Session = struct {
         s.gpa.destroy(s);
     }
 
-    fn defineReplVar(s: *Session, name: []const u8) !u32 {
-        const slot = try s.machine.defineGlobal(name, vm.nil);
-        try s.exp.globals.put(s.arena.allocator(), name, {});
-        try s.machine.gen.own.put(s.machine.gen.arena, name, {});
+    fn defineReplVar(s: *Session, short: []const u8, full: []const u8) !u32 {
+        const slot = try s.machine.defineGlobal(full, vm.nil);
+        try s.exp.defineCoreGlobal(short, full);
+        try s.machine.gen.own.put(s.machine.gen.arena, full, {});
         return slot;
     }
 
@@ -253,7 +253,7 @@ fn readLine(gpa: std.mem.Allocator, out: *std.ArrayList(u8)) !bool {
 /// Print a result as pr-str does. The call runs in the VM, because a type with
 /// a print method of its own (a lazy sequence, for one) needs it.
 fn printValue(s: *Session, v: vm.Value) void {
-    switch (vm.callGlobal(&s.machine.vm, "%repl-print", &.{v})) {
+    switch (vm.callGlobal(&s.machine.vm, "clojure.core/%repl-print", &.{v})) {
         .value => |text| {
             writeOut(rt_val.stringBytes(text));
             writeOut("\n");

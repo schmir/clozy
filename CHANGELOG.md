@@ -4,13 +4,16 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
-- Make `user` a normal prefixed namespace (`user/name`). Only `clojure.core`
-  uses unprefixed globals now, so definitions in `user` no longer shadow
-  `clojure.core` functions or macros, `def-` and `defn-` in `user` are
-  private to other namespaces, and `user` checks `UsedBeforeDefinition` like
-  every other namespace. Type, record, and stack-trace names in `user`
-  include the `user/` prefix. `(ns clojure.core)` and `(ns clojure.string)`
-  are now rejected with `BadNs`.
+- Make `user` and `clojure.core` normal prefixed namespaces (`user/name`,
+  `clojure.core/name`). Every namespace uses `ns/name` now (except
+  `clojure.string`, which maps to `string`). Definitions in `user` no longer
+  shadow `clojure.core` functions or macros, `def-` and `defn-` in `user`
+  are private to other namespaces, and `user` checks `UsedBeforeDefinition`
+  like every other namespace. Type, record, and stack-trace names include
+  their namespace prefix (`user/Point`, `clojure.core/inc`), `resolve`
+  returns `'clojure.core/name` for core definitions, and locals named after
+  core functions are no longer renamed in the output. `(ns clojure.core)`
+  and `(ns clojure.string)` are now rejected with `BadNs`.
 - Return `'user/name` keys from `load-file` for files in `user` (instead of
   unqualified `'name`), and let `:forms` start with an `ns` form to set the
   namespace and require libraries (including files on disk) for `:forms` and

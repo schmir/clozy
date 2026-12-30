@@ -348,9 +348,9 @@ test "a macro runs in the VM" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     // Forms in the core language: no macros inside.
-    const core = try reader.readAll(arena, "(defn pair [a b] (list a b))");
-    const fns = try reader.readAll(arena, "(fn [x & more] (list 'if x (apply pair more)))");
-    const bad = try reader.readAll(arena, "(fn [x] (+ \"no\" 1))");
+    const core = try reader.readAll(arena, "(defn pair [a b] (clojure.core/list a b))");
+    const fns = try reader.readAll(arena, "(fn [x & more] (clojure.core/list 'if x (clojure.core/apply pair more)))");
+    const bad = try reader.readAll(arena, "(fn [x] (clojure.core/+ \"no\" 1))");
     var r = Runner.init(std.testing.allocator, core);
     defer r.deinit();
     try r.addMacro("m", fns[0]);

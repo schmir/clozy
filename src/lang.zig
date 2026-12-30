@@ -161,12 +161,12 @@ fn definitionsMap(arena: Allocator, start_ns: []const u8, source: []const reader
     }
     // The form is not expanded, so its names are the globals of the module. A file
     // without `ns` shares them with the core library and can replace `assoc`.
-    var result: Form = .{ .list = try arena.dupe(Form, &.{.{ .symbol = "%hash-map" }}) };
+    var result: Form = .{ .list = try arena.dupe(Form, &.{.{ .symbol = "clojure.core/%hash-map" }}) };
     var at: usize = 0;
     while (at < names.items.len) {
         const end = @min(at + map_chunk, names.items.len);
         const call = try arena.alloc(Form, 2 + 2 * (end - at));
-        call[0] = .{ .symbol = "%assoc" };
+        call[0] = .{ .symbol = "clojure.core/%assoc" };
         call[1] = result;
         for (names.items[at..end], 0..) |name, i| {
             call[2 + 2 * i] = .{ .list = try arena.dupe(Form, &.{ .{ .symbol = "quote" }, .{ .symbol = name } }) };
@@ -262,11 +262,11 @@ fn pruneWithCore(
         found.clearRetainingCapacity();
         try collectSymbols(form, &found, arena);
         for (found.items) |name| {
-            if (!inst_kept and std.mem.eql(u8, name, "%new-instance")) {
+            if (!inst_kept and std.mem.eql(u8, name, "clojure.core/%new-instance")) {
                 inst_kept = true;
                 var it = defs.iterator();
                 while (it.next()) |entry| {
-                    if (!std.mem.startsWith(u8, entry.key_ptr.*, "%inst-")) continue;
+                    if (!std.mem.startsWith(u8, entry.key_ptr.*, "clojure.core/%inst-")) continue;
                     const d = entry.value_ptr.*;
                     if (!live[d.first]) {
                         live[d.first] = true;

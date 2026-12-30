@@ -37,6 +37,7 @@ pub const Error = error{
 
 const max_expansion_depth = 1000;
 const auto_suffix = "__auto";
+const core_prefix = "clojure.core/";
 
 const Namespace = struct {
     name: []const u8,
@@ -115,7 +116,7 @@ pub fn removableName(form: Form) ?[]const u8 {
 
 /// `(atom x)` with plain data: making it has no effect, so an unused one can go.
 fn newAtom(items: []const Form) bool {
-    if (items.len != 2 or items[0] != .symbol or !std.mem.eql(u8, items[0].symbol, "atom")) return false;
+    if (items.len != 2 or items[0] != .symbol or !std.mem.eql(u8, items[0].symbol, core_prefix ++ "atom")) return false;
     return switch (items[1]) {
         .nil, .bool, .int, .float, .string, .keyword => true,
         .vector, .map, .set => |inner| inner.len == 0,
@@ -124,7 +125,9 @@ fn newAtom(items: []const Form) bool {
 }
 
 fn builtinTypeCall(items: []const Form) bool {
-    return items.len == 2 and items[0] == .symbol and std.mem.eql(u8, items[0].symbol, "%builtin-type") and items[1] == .keyword;
+    return items.len == 2 and items[0] == .symbol and
+        std.mem.eql(u8, items[0].symbol, core_prefix ++ "%builtin-type") and
+        items[1] == .keyword;
 }
 
 /// Decode one lazily-loaded core form, borrowing text slices directly from the snapshot bytes.
@@ -154,18 +157,11 @@ const DeftypeScope = struct {
     parent: ?*const DeftypeScope = null,
 };
 
-/// The functions and the forms that the expander writes into its output, by name: for a
-/// pattern, for a syntax-quote, and for the forms that it builds. A local of the program with
-/// one of these names would hide the function or the form where the expander wrote it, so
-/// `bindLocal` gives such a local another name in the output.
+/// The core forms that the expander writes into its output. Core globals and
+/// builtins carry the `clojure.core/` prefix, so only these special forms and
+/// syntax-quoted prefixed binders need renaming when shadowed by a local.
 const written_names = [_][]const u8{
-    "nth",           "nthnext",      "get",              "seq",              "vec",             "concat",
-    "%list",         "%vector",      "let",              "loop",             "fn",              "quote",
-    "do",            "if",           "def",              "def-",             "defn",            "try",
-    "atom",          "deref",        "extend",           "%new-protocol",    "%proto-lookup",   "%make-type",
-    "%new-instance", "%new-reify",   "%init-reify-type", "%field-get-idx",   "%field-set-idx!", "%field-get",
-    "%field-set!",   "%map->record", "%record-extend!",  "%destructure-map", "seq?",            "apply",
-    "set",           "throw",        "recur",
+    "let", "loop", "fn", "quote", "do", "if", "def", "def-", "defn", "try", "recur",
 };
 
 pub const Expander = struct {
@@ -322,7 +318,7 @@ pub const Expander = struct {
             .{ .keyword = "message" }, .{ .string = message },
         });
         // The map is constant and is not expanded again, so a local called throw cannot hide the call.
-        return e.call("throw", &.{.{ .map = items }});
+        return e.call(core_prefix ++ "throw", &.{.{ .map = items }});
     }
 
     /// The form with each ::kw as :ns/kw, where ns is the current namespace,
@@ -423,13 +419,13 @@ pub const Expander = struct {
     /// Makes `name` a local from now on. Gives the name that the output uses for it.
     fn bindLocal(e: *Expander, name: []const u8) Error![]const u8 {
         var renamed = name;
-        // The output writes the name of a global as it is, so a local of that name
-        // gets another name there.
-        var rename = e.isGlobalName(name);
+        // Core globals and builtins carry `clojure.core/` in the output, so only
+        // special forms and syntax-quoted prefixed binders need another name.
+        var rename = std.mem.startsWith(u8, name, core_prefix) and name.len > core_prefix.len;
         for (written_names) |written| {
             if (eq(name, written)) rename = true;
         }
-        if (rename) renamed = try e.gensymName(name);
+        if (rename) renamed = try e.gensymName(stripCorePrefix(name));
         try e.locals.append(e.arena, .{ .name = name, .renamed = renamed });
         return renamed;
     }
@@ -476,9 +472,20 @@ pub const Expander = struct {
         return e.namespaces.get(prefix);
     }
 
+    fn splitNamespace(s: []const u8) ?struct { ns: []const u8, name: []const u8 } {
+        const slash = std.mem.indexOfScalar(u8, s, '/') orelse return null;
+        if (slash == 0 or slash + 1 >= s.len) return null;
+        return .{ .ns = s[0..slash], .name = s[slash + 1 ..] };
+    }
+
     fn qualified(e: *Expander, ns: *Namespace, name: []const u8) Error![]const u8 {
-        if (ns == &e.core_ns) return name;
         return std.fmt.allocPrint(e.arena, "{s}/{s}", .{ ns.name, name });
+    }
+
+    /// Register a REPL-owned global (such as `*1`) in `clojure.core`.
+    pub fn defineCoreGlobal(e: *Expander, short: []const u8, full: []const u8) Allocator.Error!void {
+        try e.core_ns.defs.put(e.arena, short, false);
+        try e.globals.put(e.arena, full, {});
     }
 
     /// The global that the symbol `s` means where it is used. Outside `clojure.core`, it notes
@@ -486,7 +493,7 @@ pub const Expander = struct {
     fn useName(e: *Expander, s: []const u8) Error![]const u8 {
         const full = try e.globalName(s);
         const cur = e.current;
-        if (cur != &e.core_ns and eq(full, s) and std.mem.indexOfScalar(u8, s, '/') == null and !e.isGlobalName(s)) {
+        if (cur != &e.core_ns and eq(full, s) and splitNamespace(s) == null) {
             const entry = try cur.unprefixed_uses.getOrPut(e.arena, s);
             if (!entry.found_existing) entry.value_ptr.* = 0;
             entry.value_ptr.* += 1;
@@ -497,26 +504,25 @@ pub const Expander = struct {
 
     /// The global that the symbol `s` means where it is written.
     fn globalName(e: *Expander, s: []const u8) Error![]const u8 {
-        if (std.mem.indexOfScalar(u8, s, '/')) |slash| {
-            if (slash > 0 and slash + 1 < s.len) {
-                if (e.namespaceFor(s[0..slash])) |ns| {
-                    const name = s[slash + 1 ..];
-                    if (ns != e.current) {
-                        if (ns.defs.get(name)) |private| {
-                            if (private) {
-                                e.diag("{s}/{s} is private", .{ ns.name, name });
-                                return error.PrivateName;
-                            }
+        if (splitNamespace(s)) |parts| {
+            if (e.namespaceFor(parts.ns)) |ns| {
+                if (ns != e.current) {
+                    if (ns.defs.get(parts.name)) |private| {
+                        if (private) {
+                            e.diag("{s}/{s} is private", .{ ns.name, parts.name });
+                            return error.PrivateName;
                         }
                     }
-                    return e.qualified(ns, name);
                 }
+                return e.qualified(ns, parts.name);
             }
             return s;
         }
         const cur = e.current;
         if (cur.defs.contains(s)) return e.qualified(cur, s);
         if (cur.refers.get(s)) |full| return full;
+        if (cur == &e.core_ns and !isSpecialForm(s)) return e.qualified(cur, s);
+        if (e.isCoreName(s)) return e.qualified(&e.core_ns, s);
         return s;
     }
 
@@ -525,10 +531,9 @@ pub const Expander = struct {
     /// only the definitions before the use, and not locals or special forms.
     pub fn resolveName(e: *Expander, s: []const u8) ?[]const u8 {
         const full = e.globalName(s) catch return null;
-        if (e.globals.contains(full)) return full;
+        if (e.globals.contains(full) or e.macros.contains(full)) return full;
         if (eq(full, "defprotocol") or eq(full, "deftype") or eq(full, "defrecord") or eq(full, "reify")) return full;
-        for (native_names) |n| if (eq(n, full)) return full;
-        for (host_ops) |op| if (eq(op.program, full)) return full;
+        if (isBuiltinOrPrelude(full)) return full;
         return null;
     }
 
@@ -556,10 +561,8 @@ pub const Expander = struct {
 
     fn qualifyForQuote(e: *Expander, s: []const u8) Error![]const u8 {
         if (isSpecialForm(s)) return s;
-        if (std.mem.indexOfScalar(u8, s, '/')) |slash| {
-            if (slash > 0 and slash + 1 < s.len) {
-                if (e.namespaceFor(s[0..slash])) |ns| return e.qualified(ns, s[slash + 1 ..]);
-            }
+        if (splitNamespace(s)) |parts| {
+            if (e.namespaceFor(parts.ns)) |ns| return e.qualified(ns, parts.name);
             return s;
         }
         const cur = e.current;
@@ -569,18 +572,32 @@ pub const Expander = struct {
         // has its own definition of the name. The prefix says that the core global is meant.
         // A binder gets the prefix too, so it still matches its uses. Code that takes a name
         // as text (definitions, fields, methods, :keys) drops the prefix.
-        if (e.isGlobalName(s)) {
-            return std.fmt.allocPrint(e.arena, "{s}{s}", .{ core_prefix, s });
+        if (cur == &e.core_ns or e.isCoreName(s)) {
+            return e.qualified(&e.core_ns, s);
         }
         return s;
     }
 
-    fn isGlobalName(e: *Expander, s: []const u8) bool {
-        // apply is a function of the code generator, so no list has it.
-        if (eq(s, "apply") or e.globals.contains(s) or e.macros.contains(s)) return true;
-        for (prelude_names) |n| if (eq(n, s)) return true;
+    fn isCoreName(e: *Expander, s: []const u8) bool {
+        if (splitNamespace(s) != null) return false;
+        if (e.core_ns.defs.contains(s)) return true;
+        for (prelude_names) |n| if (eq(stripCorePrefix(n), s)) return true;
         for (native_names) |n| if (eq(n, s)) return true;
         for (host_ops) |op| if (eq(op.program, s)) return true;
+        return false;
+    }
+
+    fn isBuiltinOrPrelude(full: []const u8) bool {
+        for (prelude_names) |n| if (eq(n, full)) return true;
+        if (std.mem.startsWith(u8, full, core_prefix) and full.len > core_prefix.len) {
+            const short = full[core_prefix.len..];
+            if (splitNamespace(short) != null) return false;
+            for (native_names) |n| if (eq(n, short)) return true;
+            for (host_ops) |op| if (eq(op.program, short)) return true;
+            return false;
+        }
+        for (native_names) |n| if (eq(n, full)) return true;
+        for (host_ops) |op| if (eq(op.program, full)) return true;
         return false;
     }
 
@@ -988,10 +1005,22 @@ pub const Expander = struct {
         e.gensym_counter = try R.int(&r);
         const n_macros = try R.int(&r);
         try e.macros.ensureUnusedCapacity(e.arena, n_macros);
-        for (0..n_macros) |_| e.macros.putAssumeCapacity(try R.str(&r), {});
+        for (0..n_macros) |_| {
+            const name = try R.str(&r);
+            e.macros.putAssumeCapacity(name, {});
+            if (std.mem.startsWith(u8, name, core_prefix) and name.len > core_prefix.len) {
+                try e.core_ns.defs.put(e.arena, name[core_prefix.len..], false);
+            }
+        }
         const n_globals = try R.int(&r);
         try e.globals.ensureUnusedCapacity(e.arena, n_globals);
-        for (0..n_globals) |_| e.globals.putAssumeCapacity(try R.str(&r), {});
+        for (0..n_globals) |_| {
+            const name = try R.str(&r);
+            e.globals.putAssumeCapacity(name, {});
+            if (std.mem.startsWith(u8, name, core_prefix) and name.len > core_prefix.len) {
+                try e.core_ns.defs.put(e.arena, name[core_prefix.len..], false);
+            }
+        }
         const n = try R.int(&r);
         const entries = try e.arena.alloc(CoreEntry, n);
         for (entries) |*entry| {
@@ -1169,7 +1198,7 @@ pub const Expander = struct {
                 if (e.deftype_scope) |scope| {
                     for (scope.fields, 0..) |field, idx| {
                         if (field.mutable and eq(field.name, s)) {
-                            return e.call("%field-get-idx", &.{ .{ .symbol = scope.self_sym }, .{ .int = @intCast(idx) } });
+                            return e.call(core_prefix ++ "%field-get-idx", &.{ .{ .symbol = scope.self_sym }, .{ .int = @intCast(idx) } });
                         }
                     }
                     if (try e.checkEscapedOuter(s)) |renamed| return .{ .symbol = renamed };
@@ -1230,7 +1259,7 @@ pub const Expander = struct {
                 var gs: Gensyms = .{};
                 return e.syntaxQuote(args[0], &gs);
             }
-            if (eq(head, "if") or eq(head, "do") or eq(head, "recur")) return e.call(head, try e.expandAll(args));
+            if (eq(head, "if") or eq(head, "do") or eq(head, "recur") or eq(head, "%maybe-global")) return e.call(head, try e.expandAll(args));
             if (eq(head, "let")) return e.letForm(args);
             if (eq(head, "loop")) return e.loopForm(args);
             if (eq(head, "fn")) return e.fnForm(args);
@@ -1263,7 +1292,7 @@ pub const Expander = struct {
             // (.-field obj) reads a field of a deftype instance.
             if (head.len > 2 and head[0] == '.' and head[1] == '-') {
                 if (args.len != 1) return error.BadForm;
-                return e.call("%field-get", &.{ try e.expand(args[0]), .{ .keyword = head[2..] } });
+                return e.call(core_prefix ++ "%field-get", &.{ try e.expand(args[0]), .{ .keyword = head[2..] } });
             }
             // (Type. args...) is shorthand for (new Type args...).
             if (head.len > 1 and head[0] != '.' and head[head.len - 1] == '.') {
@@ -1307,14 +1336,14 @@ pub const Expander = struct {
                     const item = items[i];
                     if (item == .symbol and eq(item.symbol, "&")) {
                         if (i + 2 != items.len and !(i + 4 == items.len and isKeyword(items[i + 2], "as"))) return error.BadForm;
-                        try e.bindPattern(items[i + 1], try e.call("nthnext", &.{ g, .{ .int = index } }), out);
+                        try e.bindPattern(items[i + 1], try e.call(core_prefix ++ "nthnext", &.{ g, .{ .int = index } }), out);
                         i += 2;
                     } else if (isKeyword(item, "as")) {
                         if (i + 1 >= items.len) return error.BadForm;
                         try e.bindPattern(items[i + 1], g, out);
                         i += 2;
                     } else {
-                        try e.bindPattern(item, try e.call("nth", &.{ g, .{ .int = index }, .nil }), out);
+                        try e.bindPattern(item, try e.call(core_prefix ++ "nth", &.{ g, .{ .int = index }, .nil }), out);
                         index += 1;
                         i += 1;
                     }
@@ -1326,8 +1355,8 @@ pub const Expander = struct {
                 const subject: Form = .{ .symbol = try e.gensymName("val") };
                 try e.bindPattern(subject, source, out);
                 const select = try e.call("if", &.{
-                    try e.call("seq?", &.{subject}),
-                    try e.call("%destructure-map", &.{subject}),
+                    try e.call(core_prefix ++ "seq?", &.{subject}),
+                    try e.call(core_prefix ++ "%destructure-map", &.{subject}),
                     subject,
                 });
                 try e.bindPattern(g, select, out);
@@ -1373,8 +1402,6 @@ pub const Expander = struct {
         }
     }
 
-    const core_prefix = "clojure.core/";
-
     /// The name without the prefix that a syntax-quote writes for a core global.
     fn stripCorePrefix(name: []const u8) []const u8 {
         if (std.mem.startsWith(u8, name, core_prefix) and name.len > core_prefix.len) return name[core_prefix.len..];
@@ -1389,8 +1416,8 @@ pub const Expander = struct {
     }
 
     fn getForm(e: *Expander, coll: Form, key: Form, default: ?Form) Error!Form {
-        if (default) |d| return e.call("get", &.{ coll, key, try e.expand(d) });
-        return e.call("get", &.{ coll, key });
+        if (default) |d| return e.call(core_prefix ++ "get", &.{ coll, key, try e.expand(d) });
+        return e.call(core_prefix ++ "get", &.{ coll, key });
     }
 
     fn letForm(e: *Expander, args: []const Form) Error!Form {
@@ -1605,14 +1632,19 @@ pub const Expander = struct {
     /// Record a definition of the current namespace, and give its full name.
     fn define(e: *Expander, quoted: []const u8, private: bool) Error![]const u8 {
         const short = stripCorePrefix(quoted);
+        // core.clj defines some string/ functions directly; keep their string/ namespace instead of clojure.core/.
+        if (e.current == &e.core_ns and std.mem.startsWith(u8, short, "string/")) {
+            try e.globals.put(e.arena, short, {});
+            return short;
+        }
         if (e.current != &e.core_ns) {
             if (!e.current.defs.contains(short) and e.current.unprefixed_uses.contains(short)) {
                 e.diag("{s} is used before its definition in {s}; declare it first", .{ short, e.current.name });
                 return error.UsedBeforeDefinition;
             }
-            const entry = try e.current.defs.getOrPut(e.arena, short);
-            if (!entry.found_existing) entry.value_ptr.* = private;
         }
+        const entry = try e.current.defs.getOrPut(e.arena, short);
+        if (!entry.found_existing) entry.value_ptr.* = private;
         const name = try e.qualified(e.current, short);
         try e.globals.put(e.arena, name, {});
         return name;
@@ -1666,7 +1698,7 @@ pub const Expander = struct {
                 }
             }
         }
-        return e.call("%new-instance", expanded);
+        return e.call(core_prefix ++ "%new-instance", expanded);
     }
 
     fn setForm(e: *Expander, args: []const Form) Error!Form {
@@ -1677,7 +1709,7 @@ pub const Expander = struct {
                 if (e.deftype_scope) |scope| {
                     for (scope.fields, 0..) |field, idx| {
                         if (field.mutable and eq(field.name, name)) {
-                            return e.call("%field-set-idx!", &.{
+                            return e.call(core_prefix ++ "%field-set-idx!", &.{
                                 .{ .symbol = scope.self_sym },
                                 .{ .int = @intCast(idx) },
                                 try e.expand(args[1]),
@@ -1692,7 +1724,7 @@ pub const Expander = struct {
         if (args[0] == .list and args[0].list.len == 2 and args[0].list[0] == .symbol) {
             const head = args[0].list[0].symbol;
             if (head.len > 2 and head[0] == '.' and head[1] == '-') {
-                return e.call("%field-set!", &.{
+                return e.call(core_prefix ++ "%field-set!", &.{
                     try e.expand(args[0].list[1]),
                     .{ .keyword = head[2..] },
                     try e.expand(args[1]),
@@ -1767,7 +1799,7 @@ pub const Expander = struct {
 
         // (def- <tbl> (atom {})) for each method
         for (methods.items) |m| {
-            const atom_call = try e.call("atom", &.{.{ .map = &.{} }});
+            const atom_call = try e.call(core_prefix ++ "atom", &.{.{ .map = &.{} }});
             try do_items.append(e.arena, try e.call("def-", &.{ .{ .symbol = m.tbl }, atom_call }));
         }
 
@@ -1782,7 +1814,7 @@ pub const Expander = struct {
             entry[3] = .{ .symbol = m.tbl };
             sigs_map[idx * 2 + 1] = .{ .map = entry };
         }
-        const proto_val = try e.call("%new-protocol", &.{
+        const proto_val = try e.call(core_prefix ++ "%new-protocol", &.{
             try e.call("quote", &.{.{ .symbol = proto_name }}),
             .{ .map = sigs_map },
         });
@@ -1799,7 +1831,7 @@ pub const Expander = struct {
                 for (1..arity) |k| {
                     params[k] = .{ .symbol = try std.fmt.allocPrint(e.arena, "arg__{d}", .{k}) };
                 }
-                const lookup = try e.call("%proto-lookup", &.{
+                const lookup = try e.call(core_prefix ++ "%proto-lookup", &.{
                     .{ .symbol = m.tbl },
                     params[0],
                     .{ .symbol = proto_name },
@@ -1939,7 +1971,7 @@ pub const Expander = struct {
                     for (fs, 0..) |field, fidx| {
                         if (!field.mutable) {
                             try field_binds.append(e.arena, .{ .symbol = field.name });
-                            try field_binds.append(e.arena, try e.call("%field-get-idx", &.{
+                            try field_binds.append(e.arena, try e.call(core_prefix ++ "%field-get-idx", &.{
                                 .{ .symbol = self_sym },
                                 .{ .int = @intCast(fidx) },
                             }));
@@ -2062,7 +2094,7 @@ pub const Expander = struct {
         // (def <Type> (%make-type "<Type>" [:f0 :f1 ...] <mut_mask>))
         const field_kws = try e.arena.alloc(Form, fields.items.len);
         for (fields.items, field_kws) |f, *dst| dst.* = .{ .keyword = f.name };
-        const make_type = try e.call("%make-type", &.{
+        const make_type = try e.call(core_prefix ++ "%make-type", &.{
             .{ .string = type_name },
             .{ .vector = field_kws },
             .{ .int = mut_mask },
@@ -2079,7 +2111,7 @@ pub const Expander = struct {
             ctor_params[idx] = .{ .symbol = pname };
             new_args[1 + idx] = .{ .symbol = pname };
         }
-        const ctor_body = try e.call("%new-instance", new_args);
+        const ctor_body = try e.call(core_prefix ++ "%new-instance", new_args);
         const ctor_def = try e.arena.alloc(Form, 4);
         ctor_def[0] = .{ .symbol = "defn" };
         ctor_def[1] = .{ .symbol = ctor_name };
@@ -2091,7 +2123,7 @@ pub const Expander = struct {
         for (specs) |spec| {
             const proto_expr = try e.expand(spec.proto);
             const impl_map = try e.expandProtoImplMap(spec.methods, fields.items[0..own_fields], null);
-            try do_items.append(e.arena, try e.call("extend", &.{
+            try do_items.append(e.arena, try e.call(core_prefix ++ "extend", &.{
                 .{ .symbol = type_name },
                 proto_expr,
                 impl_map,
@@ -2106,11 +2138,11 @@ pub const Expander = struct {
             factory_def[0] = .{ .symbol = "defn" };
             factory_def[1] = .{ .symbol = factory_name };
             factory_def[2] = .{ .vector = try e.arena.dupe(Form, &.{.{ .symbol = "m__0" }}) };
-            factory_def[3] = try e.call("%map->record", &.{ .{ .symbol = type_name }, .{ .vector = field_kws[0..own_fields] }, .{ .symbol = "m__0" } });
+            factory_def[3] = try e.call(core_prefix ++ "%map->record", &.{ .{ .symbol = type_name }, .{ .vector = field_kws[0..own_fields] }, .{ .symbol = "m__0" } });
             try do_items.append(e.arena, .{ .list = factory_def });
 
             // (%record-extend! <Type> [:f0 :f1 ...]) gives the map methods that the specs did not.
-            try do_items.append(e.arena, try e.call("%record-extend!", &.{ .{ .symbol = type_name }, .{ .vector = field_kws[0..own_fields] } }));
+            try do_items.append(e.arena, try e.call(core_prefix ++ "%record-extend!", &.{ .{ .symbol = type_name }, .{ .vector = field_kws[0..own_fields] } }));
         }
 
         // Return the type descriptor, matching Clojure.
@@ -2183,7 +2215,7 @@ pub const Expander = struct {
                 e.current.reify_sites += 1;
                 const cache_short = try std.fmt.allocPrint(e.arena, "%reify-type__{d}", .{e.current.reify_sites});
                 const cache_name = try e.define(cache_short, true);
-                const atom_nil = try e.call("atom", &.{.nil});
+                const atom_nil = try e.call(core_prefix ++ "atom", &.{.nil});
                 try e.emitOut(try e.call("def-", &.{ .{ .symbol = cache_name }, atom_nil }));
 
                 const field_kws = try e.arena.alloc(Form, cap_fields.items.len);
@@ -2192,7 +2224,7 @@ pub const Expander = struct {
                 }
 
                 const t_sym = try e.gensymName("reify_t");
-                const init_call = try e.call("%init-reify-type", &.{
+                const init_call = try e.call(core_prefix ++ "%init-reify-type", &.{
                     .{ .symbol = cache_name },
                     .{ .vector = field_kws },
                     .{ .map = map_items },
@@ -2201,10 +2233,10 @@ pub const Expander = struct {
                 const inst_args = try e.arena.alloc(Form, 1 + captured.items.len);
                 inst_args[0] = type_expr;
                 for (captured.items, 0..) |loc, idx| inst_args[1 + idx] = .{ .symbol = loc.renamed };
-                const new_call = try e.call("%new-instance", inst_args);
+                const new_call = try e.call(core_prefix ++ "%new-instance", inst_args);
                 const bindings = try e.arena.alloc(Form, 2);
                 bindings[0] = .{ .symbol = t_sym };
-                bindings[1] = try e.call("deref", &.{.{ .symbol = cache_name }});
+                bindings[1] = try e.call(core_prefix ++ "deref", &.{.{ .symbol = cache_name }});
                 return e.callWithBindings("let", bindings, &.{new_call});
             }
         }
@@ -2214,7 +2246,7 @@ pub const Expander = struct {
             map_items[idx * 2] = try e.expand(spec.proto);
             map_items[idx * 2 + 1] = try e.expandProtoImplMap(spec.methods, null, null);
         }
-        return e.call("%new-reify", &.{.{ .map = map_items }});
+        return e.call(core_prefix ++ "%new-reify", &.{.{ .map = map_items }});
     }
 
     fn isCatchClass(f: Form) bool {
@@ -2387,10 +2419,10 @@ pub const Expander = struct {
                 if (isCall(items, "unquote-splicing")) return error.BadForm;
                 if (isCall(items, "syntax-quote")) return error.Unsupported;
                 if (items.len == 0) return e.call("quote", &.{.{ .list = &.{} }});
-                return e.syntaxSeq("%list", "seq", items, gs);
+                return e.syntaxSeq(core_prefix ++ "%list", core_prefix ++ "seq", items, gs);
             },
-            .vector => |items| return e.syntaxSeq("%vector", "vec", items, gs),
-            .set => |items| return e.syntaxSeq("%hash-set", "set", items, gs),
+            .vector => |items| return e.syntaxSeq(core_prefix ++ "%vector", core_prefix ++ "vec", items, gs),
+            .set => |items| return e.syntaxSeq(core_prefix ++ "%hash-set", core_prefix ++ "set", items, gs),
             .map => |items| {
                 const out = try e.arena.alloc(Form, items.len);
                 for (items, out) |x, *o| {
@@ -2413,8 +2445,8 @@ pub const Expander = struct {
         if (!has_splice) {
             const codes = try e.arena.alloc(Form, items.len);
             for (items, codes) |x, *c| c.* = try e.syntaxQuote(x, gs);
-            if (eq(make, "%vector")) return .{ .vector = codes };
-            if (eq(make, "%hash-set")) return .{ .set = codes };
+            if (eq(make, core_prefix ++ "%vector")) return .{ .vector = codes };
+            if (eq(make, core_prefix ++ "%hash-set")) return .{ .set = codes };
             return e.call(make, codes);
         }
         var pieces: std.ArrayList(Form) = .empty;
@@ -2423,7 +2455,7 @@ pub const Expander = struct {
             if (isSplice(item)) {
                 if (item.list.len != 2) return error.BadForm;
                 if (run.items.len > 0) {
-                    try pieces.append(e.arena, try e.call("%vector", run.items));
+                    try pieces.append(e.arena, try e.call(core_prefix ++ "%vector", run.items));
                     run = .empty;
                 }
                 try pieces.append(e.arena, try e.expand(item.list[1]));
@@ -2431,10 +2463,10 @@ pub const Expander = struct {
                 try run.append(e.arena, try e.syntaxQuote(item, gs));
             }
         }
-        if (run.items.len > 0) try pieces.append(e.arena, try e.call("%vector", run.items));
-        const joined = try e.call("concat", pieces.items);
+        if (run.items.len > 0) try pieces.append(e.arena, try e.call(core_prefix ++ "%vector", run.items));
+        const joined = try e.call(core_prefix ++ "concat", pieces.items);
         // seq would turn an empty list into nil.
-        if (eq(make, "%list")) return e.call("apply", &.{ .{ .symbol = make }, joined });
+        if (eq(make, core_prefix ++ "%list")) return e.call(core_prefix ++ "apply", &.{ .{ .symbol = make }, joined });
         return e.call(convert, &.{joined});
     }
 };

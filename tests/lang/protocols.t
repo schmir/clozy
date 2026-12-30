@@ -298,7 +298,7 @@ Compile-time and run-time validation errors for deftype and protocols.
   > EOF
   $ clozy run bad-method.clj
   *is not part of protocol* (glob)
-    at %check-proto-impl (core.clj:*) (glob)
-    at extend (core.clj:*) (glob)
+    at clojure.core/%check-proto-impl (core.clj:*) (glob)
+    at clojure.core/extend (core.clj:*) (glob)
     at bad-method.clj:2:1
   [1]

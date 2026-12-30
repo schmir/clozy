@@ -13,7 +13,7 @@ with the names of the locals where it is used.
   $ cat > main.clj <<'EOF'
   > (ns app.main (:require [app.util :as u :refer [where]] [clojure.string :as str]))
   > (defn mine [] 1)
-  > (println (where abs) (where mine) (where u/helper) (where str/join) (where when))
+  > (println (where abs) (where mine) (where u/helper) (where str/join) (where when) (where /))
   > (println (where later) (where no-such) (where if))
   > (defn later [] 2)
   > (println (where later))
@@ -22,7 +22,7 @@ with the names of the locals where it is used.
   > ((let [a 1 b 2] (fn [c] (println (info (+ 1 2))))) 3)
   > EOF
   $ clozy run -I lib main.clj
-  abs app.main/mine app.util/helper string/join when
+  clojure.core/abs app.main/mine app.util/helper string/join clojure.core/when clojure.core//
   nil nil nil
   app.main/later
   [(info (+ 1 2)) (a b c)]

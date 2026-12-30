@@ -398,12 +398,12 @@ test "compiled bytecode survives a round trip and runs the same" {
     const src =
         \\(defn f
         \\  ([x] (f x 10))
-        \\  ([x y] (+ x y))
-        \\  ([x y & more] (+ x y (count more))))
-        \\(defn make [k] (fn [x] (+ k x)))
+        \\  ([x y] (clojure.core/+ x y))
+        \\  ([x y & more] (clojure.core/+ x y (clojure.core/count more))))
+        \\(defn make [k] (fn [x] (clojure.core/+ k x)))
         \\(def g (make 5))
         \\(def c [1 1.5 ##Inf :kw 'sym "hi" '() '(a b) {:k 2} #{3 4}])
-        \\(println (f 3) (f 3 4) (f 1 2 3 4) (g 7) (apply + [1 2 3]) (count c) (try (throw :boom) (catch e e)))
+        \\(clojure.core/println (f 3) (f 3 4) (f 1 2 3 4) (g 7) (clojure.core/apply clojure.core/+ [1 2 3]) (clojure.core/count c) (try (clojure.core/throw :boom) (catch e e)))
     ;
     const forms = try reader.readAll(a, src);
     const bc = blk: {

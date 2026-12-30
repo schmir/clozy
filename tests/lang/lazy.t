@@ -170,7 +170,7 @@ call reads a few items, and raises ArityMismatch.
   > EOF
   $ clozy run test.clj
   error: ArityMismatch
-    at %apply-lazy (core.clj:*) (glob)
+    at clojure.core/%apply-lazy (core.clj:*) (glob)
     at test.clj:1:1
   [1]
 

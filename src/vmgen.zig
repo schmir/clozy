@@ -398,9 +398,9 @@ pub const Gen = struct {
             .vector, .map, .set => |items| {
                 if (isConstant(form)) return g.loadConst(f, dst, try g.quoted(form));
                 const maker: []const u8 = switch (form) {
-                    .vector => "%vector",
-                    .map => "%hash-map",
-                    else => "%hash-set",
+                    .vector => core_prefix ++ "%vector",
+                    .map => core_prefix ++ "%hash-map",
+                    else => core_prefix ++ "%hash-set",
                 };
                 try g.builtinCall(f, maker, items, dst);
             },
@@ -455,7 +455,7 @@ pub const Gen = struct {
         if (items[0] == .keyword and (args.len == 1 or args.len == 2)) {
             // (:k m) is (get m :k), (:k m d) is (get m :k d).
             const call: []const Form = if (args.len == 1) &.{ args[0], items[0] } else &.{ args[0], items[0], args[1] };
-            return g.builtinCall(f, "get", call, dst);
+            return g.builtinCall(f, core_prefix ++ "get", call, dst);
         }
         if (items[0] == .symbol and try g.free(f, items[0].symbol)) {
             const h = items[0].symbol;
@@ -478,19 +478,19 @@ pub const Gen = struct {
             if (eq(h, "%defonce")) return g.defonceExpr(f, args, dst);
             if (eq(h, "defn") or eq(h, "defn-")) return g.defnExpr(f, args, dst);
             if (eq(h, "recur")) return g.fail("RecurNotTail", .{});
-            if (eq(h, "take!") and args.len == 1) return g.waitCall(f, vm.op_take, args, dst, 0);
-            if (eq(h, "put!") and args.len == 2) return g.waitCall(f, vm.op_put, args, dst, 0);
-            if (eq(h, "yield") and args.len == 0) return g.waitCall(f, vm.op_yield, args, dst, 0);
-            if (eq(h, "spawn") and args.len == 1) return g.waitCall(f, vm.op_spawn, args, dst, 0);
-            if (eq(h, "sleep") and args.len == 1) return g.waitCall(f, vm.op_sleep, args, dst, 0);
-            if (eq(h, "wait-fd") and args.len == 2) return g.waitCall(f, vm.op_waitfd, args, dst, 0);
-            if (eq(h, "read-line") and args.len == 0) return g.waitCall(f, vm.op_readline, args, dst, 0);
+            if (eq(h, core_prefix ++ "take!") and args.len == 1) return g.waitCall(f, vm.op_take, args, dst, 0);
+            if (eq(h, core_prefix ++ "put!") and args.len == 2) return g.waitCall(f, vm.op_put, args, dst, 0);
+            if (eq(h, core_prefix ++ "yield") and args.len == 0) return g.waitCall(f, vm.op_yield, args, dst, 0);
+            if (eq(h, core_prefix ++ "spawn") and args.len == 1) return g.waitCall(f, vm.op_spawn, args, dst, 0);
+            if (eq(h, core_prefix ++ "sleep") and args.len == 1) return g.waitCall(f, vm.op_sleep, args, dst, 0);
+            if (eq(h, core_prefix ++ "wait-fd") and args.len == 2) return g.waitCall(f, vm.op_waitfd, args, dst, 0);
+            if (eq(h, core_prefix ++ "read-line") and args.len == 0) return g.waitCall(f, vm.op_readline, args, dst, 0);
             // print and the others, unless the program defines them (core.clj
             // defines print and println on top of %print and %println).
             if (writeMode(h)) |mode| if (g.lookup(h) == null) return g.waitCall(f, vm.op_write, args, dst, @as(i32, mode) | (@as(i32, @intCast(args.len)) << 8));
-            if (eq(h, "apply") and args.len >= 2) return g.applyCall(f, args, dst);
-            if ((eq(h, "+") or eq(h, "-")) and args.len == 2) return g.addSub(f, eq(h, "-"), args, dst);
-            if (eq(h, "rem") and args.len == 2 and args[1] == .int and args[1].int > 0 and args[1].int <= std.math.maxInt(i32)) {
+            if (eq(h, core_prefix ++ "apply") and args.len >= 2) return g.applyCall(f, args, dst);
+            if ((eq(h, core_prefix ++ "+") or eq(h, core_prefix ++ "-")) and args.len == 2) return g.addSub(f, eq(h, core_prefix ++ "-"), args, dst);
+            if (eq(h, core_prefix ++ "rem") and args.len == 2 and args[1] == .int and args[1].int > 0 and args[1].int <= std.math.maxInt(i32)) {
                 const save = f.top;
                 const a = try g.operand(f, args[0]);
                 try g.emit(f, .{ .h = vm.op_remi, .a = dst, .b = a, .x = @intCast(args[1].int) });
@@ -782,7 +782,7 @@ pub const Gen = struct {
                 if (items.len == 0 or items[0] != .symbol) return false;
                 const h = items[0].symbol;
                 if (!try g.free(f, h)) return false;
-                if (!(pureBuiltin(h) or eq(h, "+") or eq(h, "-") or eq(h, "*") or eq(h, "inc") or eq(h, "dec"))) return false;
+                if (!(pureBuiltin(h) or eq(h, core_prefix ++ "+") or eq(h, core_prefix ++ "-") or eq(h, core_prefix ++ "*") or eq(h, core_prefix ++ "inc") or eq(h, core_prefix ++ "dec"))) return false;
                 for (items[1..]) |x| if (!try g.pureForm(f, x)) return false;
                 return true;
             },
@@ -806,9 +806,9 @@ pub const Gen = struct {
     fn cheapCond(g: *Gen, f: *Fn, c: Form) Error!bool {
         if (c != .list or c.list.len != 3 or c.list[0] != .symbol) return false;
         const h = c.list[0].symbol;
-        if (!(eq(h, "<") or eq(h, ">") or eq(h, "="))) return false;
+        if (!(eq(h, core_prefix ++ "<") or eq(h, core_prefix ++ ">") or eq(h, core_prefix ++ "="))) return false;
         if (!try g.free(f, h)) return false;
-        if (eq(h, "=") and smallInt(c.list[1]) == null and smallInt(c.list[2]) == null) return false;
+        if (eq(h, core_prefix ++ "=") and smallInt(c.list[1]) == null and smallInt(c.list[2]) == null) return false;
         for (c.list[1..]) |x| {
             if (smallInt(x) == null and try g.localReg(f, x) == null) return false;
         }
@@ -820,10 +820,10 @@ pub const Gen = struct {
         if (c != .list or c.list.len < 2 or c.list[0] != .symbol) return false;
         const h = c.list[0].symbol;
         if (!try g.free(f, h)) return false;
-        if (c.list.len == 2) return eq(h, "nil?") or eq(h, "not");
+        if (c.list.len == 2) return eq(h, core_prefix ++ "nil?") or eq(h, core_prefix ++ "not");
         if (c.list.len != 3) return false;
-        if (eq(h, "<") or eq(h, ">")) return true;
-        if (eq(h, "=")) return smallInt(c.list[1]) != null or smallInt(c.list[2]) != null or c.list[1] == .nil or c.list[2] == .nil;
+        if (eq(h, core_prefix ++ "<") or eq(h, core_prefix ++ ">")) return true;
+        if (eq(h, core_prefix ++ "=")) return smallInt(c.list[1]) != null or smallInt(c.list[2]) != null or c.list[1] == .nil or c.list[2] == .nil;
         return false;
     }
 
@@ -834,18 +834,18 @@ pub const Gen = struct {
         if (try g.isJumpTest(f, c)) {
             const h = c.list[0].symbol;
             if (c.list.len == 2) {
-                if (eq(h, "not")) return g.condJump(f, c.list[1], !when, l);
+                if (eq(h, core_prefix ++ "not")) return g.condJump(f, c.list[1], !when, l);
                 const r = try g.operand(f, c.list[1]);
                 return g.emitJump(f, .{ .h = if (when) vm.op_jnil else vm.op_jnnil, .a = r }, l);
             }
             var a = c.list[1];
             var b = c.list[2];
-            if (eq(h, ">")) {
+            if (eq(h, core_prefix ++ ">")) {
                 const tmp = a;
                 a = b;
                 b = tmp;
             }
-            if (eq(h, "<") or eq(h, ">")) {
+            if (eq(h, core_prefix ++ "<") or eq(h, core_prefix ++ ">")) {
                 const ra = try g.operand(f, a);
                 if (smallInt(b)) |k| {
                     try g.emitJump(f, .{ .h = if (when) vm.op_jlti else vm.op_jnlti, .a = ra, .b = imm16(k) }, l);
@@ -996,7 +996,7 @@ pub const Gen = struct {
         try g.body(f, cleanup, .{ .dst = .{ .reg = tmp, .end = rethrow } });
         g.place(f, rethrow);
         // Throw again: (throw exc).
-        const id = builtinId("throw").?;
+        const id = builtinId(core_prefix ++ "throw").?;
         try g.emit(f, .{ .h = vm.op_mov, .a = tmp + 2, .b = exc });
         f.max = @max(f.max, tmp + 3);
         try g.emit(f, .{ .h = vm.op_builtin, .a = tmp, .b = tmp + 2, .x = @as(i32, @intCast(id)) | (1 << 16) });
@@ -1218,7 +1218,7 @@ pub const Gen = struct {
                 if (items[0] == .symbol) {
                     const h = items[0].symbol;
                     // A caught throw has allocated its value (a runtime error is a map).
-                    if (eq(h, "fn") or eq(h, "spawn") or eq(h, "try") or eq(h, "apply") or eq(h, "defn") or eq(h, "defn-") or writeMode(h) != null) return true;
+                    if (eq(h, "fn") or eq(h, core_prefix ++ "spawn") or eq(h, "try") or eq(h, core_prefix ++ "apply") or eq(h, "defn") or eq(h, "defn-") or writeMode(h) != null) return true;
                     if (eq(h, "quote")) return false;
                     if (eq(h, "let") or eq(h, "loop")) {
                         if (args.len == 0 or args[0] != .vector) return true;
@@ -1234,7 +1234,7 @@ pub const Gen = struct {
                         return true;
                     } else if (g.lookup(h)) |gl| {
                         if (g.directProto(gl, args.len) == null) return true;
-                    } else if (eq(h, "read-line") or (builtinId(h) != null and !pureBuiltin(h))) {
+                    } else if (eq(h, core_prefix ++ "read-line") or (builtinId(h) != null and !pureBuiltin(h))) {
                         return true;
                     }
                 } else if (items[0] != .keyword) {
@@ -1549,19 +1549,26 @@ fn isConstant(form: Form) bool {
     };
 }
 
+const core_prefix = "clojure.core/";
+
 /// The functions of the prelude that have an instruction, besides print.
 const prelude_ops = [_]struct { []const u8, vm.Prelude }{
-    .{ "apply", .apply },        .{ "take!", .take },           .{ "put!", .put },        .{ "yield", .yield },
-    .{ "spawn", .spawn },        .{ "sleep", .sleep },          .{ "wait-fd", .wait_fd }, .{ "read-line", .read_line },
-    .{ "%fn-arity", .fn_arity }, .{ "%call-rest", .call_rest },
+    .{ core_prefix ++ "apply", .apply },        .{ core_prefix ++ "take!", .take },
+    .{ core_prefix ++ "put!", .put },           .{ core_prefix ++ "yield", .yield },
+    .{ core_prefix ++ "spawn", .spawn },        .{ core_prefix ++ "sleep", .sleep },
+    .{ core_prefix ++ "wait-fd", .wait_fd },    .{ core_prefix ++ "read-line", .read_line },
+    .{ core_prefix ++ "%fn-arity", .fn_arity }, .{ core_prefix ++ "%call-rest", .call_rest },
 };
 
 /// print and the others: the mode of sched.writeTry.
 const write_modes = [_]struct { []const u8, u8 }{
-    .{ "print", 0 },      .{ "println", 1 },      .{ "eprint", 2 },       .{ "eprintln", 3 },
-    .{ "%print", 0 },     .{ "%println", 1 },     .{ "%eprint", 2 },      .{ "%eprintln", 3 },
-    .{ "%print-try", 8 }, .{ "%println-try", 9 }, .{ "%eprint-try", 10 }, .{ "%eprintln-try", 11 },
-    .{ "prn", 5 },
+    .{ core_prefix ++ "print", 0 },        .{ core_prefix ++ "println", 1 },
+    .{ core_prefix ++ "eprint", 2 },       .{ core_prefix ++ "eprintln", 3 },
+    .{ core_prefix ++ "%print", 0 },       .{ core_prefix ++ "%println", 1 },
+    .{ core_prefix ++ "%eprint", 2 },      .{ core_prefix ++ "%eprintln", 3 },
+    .{ core_prefix ++ "%print-try", 8 },   .{ core_prefix ++ "%println-try", 9 },
+    .{ core_prefix ++ "%eprint-try", 10 }, .{ core_prefix ++ "%eprintln-try", 11 },
+    .{ core_prefix ++ "prn", 5 },
 };
 
 /// The names of the functions of the prelude: what a program has without
@@ -1598,12 +1605,20 @@ fn builtinId(name: []const u8) ?usize {
 /// The numbers of the builtins by name, made at compile time: a lookup is
 /// asked for each name that a program calls.
 const builtin_ids = blk: {
+    @setEvalBranchQuota(200_000);
     const hostops = @import("rt/hostops.zig").list;
     const KV = struct { []const u8, usize };
     var kvs: [rt_names.core.len + hostops.len]KV = undefined;
-    for (rt_names.core, 0..) |n, i| kvs[i] = .{ n, i };
-    for (hostops, 0..) |op, i| kvs[rt_names.core.len + i] = .{ op.program, rt_names.core.len + i };
-    @setEvalBranchQuota(200_000);
+    // Names that already have a namespace prefix (string/, %string/, os/) skip core_prefix;
+    // add any new namespaced builtin prefix here too.
+    for (rt_names.core, 0..) |n, i| {
+        const full = if (std.mem.startsWith(u8, n, "string/") or std.mem.startsWith(u8, n, "%string/")) n else core_prefix ++ n;
+        kvs[i] = .{ full, i };
+    }
+    for (hostops, 0..) |op, i| {
+        const full = if (std.mem.startsWith(u8, op.program, "os/")) op.program else core_prefix ++ op.program;
+        kvs[rt_names.core.len + i] = .{ full, rt_names.core.len + i };
+    }
     break :blk std.StaticStringMap(usize).initComptime(kvs);
 };
 
@@ -1617,7 +1632,7 @@ fn pureBuiltin(name: []const u8) bool {
 const pure_builtins = blk: {
     const list = [_][]const u8{ "<", ">", "<=", ">=", "==", "not", "identical?", "string?", "keyword?", "vector?", "number?", "fn?", "int?", "symbol?", "float?" };
     var kvs: [list.len]struct { []const u8 } = undefined;
-    for (list, 0..) |x, i| kvs[i] = .{x};
+    for (list, 0..) |x, i| kvs[i] = .{core_prefix ++ x};
     break :blk std.StaticStringMap(void).initComptime(kvs);
 };
 

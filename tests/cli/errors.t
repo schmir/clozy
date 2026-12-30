@@ -35,35 +35,35 @@ compile time.
 
   $ echo '(when-let [a 1 b 2] a)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro when-let failed: requires exactly 2 forms in binding vector
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/when-let failed: requires exactly 2 forms in binding vector
   [1]
   $ echo '(if-let (a 1) a)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro if-let failed: requires a vector for its binding
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/if-let failed: requires a vector for its binding
   [1]
   $ echo '(if-let [a 1] :then :else :extra)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro if-let failed: requires 1 or 2 forms after binding vector
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/if-let failed: requires 1 or 2 forms after binding vector
   [1]
   $ echo '(when-some [a] a)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro when-some failed: requires exactly 2 forms in binding vector
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/when-some failed: requires exactly 2 forms in binding vector
   [1]
   $ echo '(if-some [a 1] :a :b :c)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro if-some failed: requires 1 or 2 forms after binding vector
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/if-some failed: requires 1 or 2 forms after binding vector
   [1]
   $ echo '(when-first [a] a)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro when-first failed: requires exactly 2 forms in binding vector
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/when-first failed: requires exactly 2 forms in binding vector
   [1]
   $ echo '(dotimes [i 1 2] i)' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro dotimes failed: requires exactly 2 forms in binding vector
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/dotimes failed: requires exactly 2 forms in binding vector
   [1]
   $ echo '(dotimes i (println i))' > bad-bind.clj
   $ clozy run bad-bind.clj
-  compile error: bad-bind.clj:1:1: MacroFailed: macro dotimes failed: requires a vector for its binding
+  compile error: bad-bind.clj:1:1: MacroFailed: macro clojure.core/dotimes failed: requires a vector for its binding
   [1]
 
 A file below the working directory is named by its relative path.

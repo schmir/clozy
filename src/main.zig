@@ -288,7 +288,7 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
 
 /// True if the program calls load-file: the code of it is in the forms.
 fn usesLoadFile(forms: []const reader.Form) bool {
-    for (forms) |f| if (mentions(f, "%load-module")) return true;
+    for (forms) |f| if (mentions(f, "clojure.core/%load-module")) return true;
     return false;
 }
 

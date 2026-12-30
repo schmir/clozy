@@ -211,7 +211,7 @@ fn slow_not_fn(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
         if (kind == L.Kind.multifn) return invoke(ip, fp, vm, word(c, 1).*, call.args, call.n);
         // An instance with the IFn protocol is called by its -invoke method.
         if (protocolsOf(c) & P.invoke != 0) {
-            if (globalByName(vm, "%inst-invoke")) |f| {
+            if (globalByName(vm, "clojure.core/%inst-invoke")) |f| {
                 var a: [5]Value = undefined;
                 if (call.n > 4) err.fatal("ArityMismatch");
                 a[0] = c;
@@ -588,7 +588,7 @@ fn globalByName(vm: *Vm, name: []const u8) ?Value {
 fn hookTarget(vm: *Vm, h: usize) ?Value {
     const names = comptime blk: {
         var n: [hooked.len][]const u8 = undefined;
-        for (hooked, 0..) |x, k| n[k] = "%inst-" ++ x.name;
+        for (hooked, 0..) |x, k| n[k] = "clojure.core/%inst-" ++ x.name;
         break :blk n;
     };
     return globalByName(vm, names[h]);
@@ -727,7 +727,7 @@ fn slow_call_prelude(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
             // An instance takes over with all the arguments, so this comes
             // before the arguments move.
             if (protocolsOf(a[call.n - 1]) & P.seqable != 0) {
-                if (globalByName(vm, "%inst-apply")) |h| return hookCall(ip, fp, vm, h, a[0..call.n]);
+                if (globalByName(vm, "clojure.core/%inst-apply")) |h| return hookCall(ip, fp, vm, h, a[0..call.n]);
             }
             // The fixed arguments move down by one; the items of the last follow.
             const f = a[0];
@@ -860,7 +860,7 @@ fn slow_apply(ip: [*]const Ins, fp: [*]Value, vm: *Vm) Value {
     vm.cur_ip = ip;
     vm.cur_fp = fp;
     if (protocolsOf(fp[i.b + regs - 1]) & P.seqable != 0) {
-        if (globalByName(vm, "%inst-apply")) |f| return hookCall(ip, fp, vm, f, (fp + i.b)[0..regs]);
+        if (globalByName(vm, "clojure.core/%inst-apply")) |f| return hookCall(ip, fp, vm, f, (fp + i.b)[0..regs]);
     }
     var s = seq.seqOf(fp[i.b + regs - 1]);
     while (s != nil) : (s = seq.next(s)) {
@@ -1520,30 +1520,30 @@ fn callCore(name: []const u8, args: []const Value) Value {
 }
 
 fn printInstance(x: Value, readable: bool) Value {
-    const r = callCore("%inst-print", &.{ x, if (readable) true_ else false_ });
+    const r = callCore("clojure.core/%inst-print", &.{ x, if (readable) true_ else false_ });
     if (!isObject(r) or word(r, 0).* & 0xff != L.Kind.string) err.fatal("TypeMismatch");
     return r;
 }
 
 fn toStringInstance(x: Value) Value {
-    const r = callCore("%inst-tostring", &.{x});
+    const r = callCore("clojure.core/%inst-tostring", &.{x});
     if (!isObject(r) or word(r, 0).* & 0xff != L.Kind.string) err.fatal("TypeMismatch");
     return r;
 }
 
 fn equivInstances(a: Value, b: Value) bool {
-    const r = callCore("%inst-equiv", &.{ a, b });
+    const r = callCore("clojure.core/%inst-equiv", &.{ a, b });
     return r != nil and r != false_;
 }
 
 fn hashInstanceValue(x: Value) u32 {
-    const r = callCore("%inst-hash", &.{x});
+    const r = callCore("clojure.core/%inst-hash", &.{x});
     if (!val.isFixnum(r)) err.fatal("TypeMismatch");
     return @truncate(@as(u64, @bitCast(val.unfix(r))));
 }
 
 fn compareInstances(a: Value, b: Value) i64 {
-    const y = callCore("%inst-compare", &.{ a, b });
+    const y = callCore("clojure.core/%inst-compare", &.{ a, b });
     if (val.isFixnum(y)) return std.math.sign(val.unfix(y));
     if (val.isFloat(y)) {
         const t = val.floatOf(y);
@@ -1561,7 +1561,7 @@ fn compareInstances(a: Value, b: Value) i64 {
 /// variables (`heap.native_scan`).
 fn plainOfInstance(x: Value) Value {
     const vm = running orelse err.fatal("Unsupported: a map or set type is used while no program runs");
-    const f = globalByName(vm, "%inst-plain") orelse err.fatal("Damaged");
+    const f = globalByName(vm, "clojure.core/%inst-plain") orelse err.fatal("Damaged");
     heap.native_scan += 1;
     const r = callSync(vm, f, &.{x});
     heap.native_scan -= 1;

@@ -9,12 +9,11 @@ Status: accepted
 namespaces, destructuring, syntax-quote, macros, `:pre`/`:post`,
 `defprotocol`, `deftype`, `reify`, `new`, and `set!`.
 
-Namespaces are resolved completely at compile time by renaming. A definition
-in namespace `a.b` becomes the global `a.b/name`, and a definition in `user`
-becomes `user/name`. Only `clojure.core` uses unprefixed names, so
-`clojure.core/inc` is `inc`. `clojure.string` maps to the built-in `string`
-namespace of the runtime. There are no vars and no `*ns*` at run time; `#'x`
-compiles to code that throws `Unsupported`.
+Namespaces are resolved completely at compile time by renaming. Every
+namespace—including `clojure.core` and `user`—uses `ns/name`
+(`clojure.core/inc`, `user/foo`, `a.b/name`). `clojure.string` maps to the
+built-in `string` namespace of the runtime. There are no vars and no `*ns*`
+at run time; `#'x` compiles to code that throws `Unsupported`.
 
 Lowering everything in the expander keeps the code generator simple: it
 never needs to know about namespaces, destructuring patterns, or macros.

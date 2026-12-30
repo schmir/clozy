@@ -2,24 +2,27 @@
 
 Status: accepted
 
-The expander emits calls to functions such as `nth`, `get`, `seq`, `concat`,
-`let`, and `fn` when lowering destructuring patterns, syntax-quote, and
-protocols. A user local with one of those names (`written_names` in
-`src/expand.zig`) would shadow the emitted call, so `bindLocal` renames any
-such local to a fresh name (`name__N`).
+The expander emits core special forms (`let`, `loop`, `fn`, `quote`, `do`,
+`if`, `def`, `def-`, `defn`, `try`, `recur`) and `clojure.core/`-prefixed
+calls (`clojure.core/nth`, `clojure.core/get`, `clojure.core/seq`,
+`clojure.core/concat`, etc.) when lowering destructuring patterns,
+syntax-quote, and protocols. Because core globals and builtins carry the
+`clojure.core/` prefix (ADR 0007), a normal user local never collides with
+them. `bindLocal` only renames locals whose name matches a core special form
+(`written_names` in `src/expand.zig`) or a syntax-quoted `clojure.core/`
+binder, using a fresh name (`name__N`).
 
 Inside syntax-quote, `name#` becomes `name__N__auto`. After a macro runs,
 every `__auto` symbol introduced by the macro gets a fresh counter suffix—
 leaving alone any `__auto` symbols passed in through arguments—so separate
 uses of a macro never collide.
 
-Syntax-quote qualifies a symbol that refers to a definition in a named
-namespace (`ns/name`), including `user`. A core name gets the prefix
-`clojure.core/`, which means the unprefixed core global (ADR 0007), so a
-definition of the same name in the namespace where the macro is used cannot
-hide it. A binder gets the prefix too, so it still matches its uses. Code
-that takes a name as text, such as a definition, a record field or a
-protocol method, drops the prefix.
+Syntax-quote qualifies a symbol that refers to a definition in any namespace
+(`ns/name`), including `clojure.core` and `user`. A core name gets the
+prefix `clojure.core/`, so a definition of the same name in the namespace
+where the macro is used cannot hide it. A binder gets the prefix too, so it
+still matches its uses. Code that takes a name as text, such as a
+definition, a record field or a protocol method, drops the prefix.
 
 ## Consequences
 
