@@ -100,10 +100,11 @@ pub fn expandLoaded(gpa: Allocator, arena: Allocator, src: []const u8, prelude: 
 
 fn expandFile(e: *expand.Expander, src: []const u8, prelude: []const reader.Form, options: Options) Error![]const reader.Form {
     try e.core(@embedFile("core.clj"));
-    try e.prelude(prelude);
+    try e.prelude(prelude, options.main_path, options.source_roots);
+    const start_ns = e.currentNamespace();
     const program_start = e.out.items.len;
     const forms = try e.program(src, options.main_path, options.source_roots);
-    try e.out.append(e.arena, try definitionsMap(e.arena, forms, e.out.items[program_start..]));
+    try e.out.append(e.arena, try definitionsMap(e.arena, start_ns, forms, e.out.items[program_start..]));
     try e.out_ns.append(e.arena, null);
     try e.out_at.append(e.arena, null);
     return e.out.items;
@@ -125,19 +126,19 @@ fn isNsForm(f: reader.Form) bool {
 /// namespaces that the file requires, and they are not in the map.
 /// The expander does not keep which definitions are private, so `source` says it:
 /// a top-level `def-` or `defn-` makes its name private in the namespace where it is.
-fn definitionsMap(arena: Allocator, source: []const reader.Form, expanded: []const reader.Form) Allocator.Error!reader.Form {
+fn definitionsMap(arena: Allocator, start_ns: []const u8, source: []const reader.Form, expanded: []const reader.Form) Allocator.Error!reader.Form {
     // The names that the file defines in each of its namespaces start with these
-    // prefixes. A name in `user` has no prefix.
+    // prefixes. Every namespace (including `user`) has a `ns/` prefix.
     var prefixes: std.StringHashMapUnmanaged(void) = .empty;
     var private: std.StringHashMapUnmanaged(void) = .empty;
-    var prefix: []const u8 = "";
-    if (source.len == 0 or !isNsForm(source[0])) try prefixes.put(arena, "", {});
+    var prefix = try std.fmt.allocPrint(arena, "{s}/", .{start_ns});
+    if (source.len == 0 or !isNsForm(source[0])) try prefixes.put(arena, prefix, {});
     for (source) |f| {
         if (f != .list or f.list.len < 2 or f.list[0] != .symbol or f.list[1] != .symbol) continue;
         const head = f.list[0].symbol;
         const name = f.list[1].symbol;
         if (std.mem.eql(u8, head, "ns")) {
-            prefix = if (std.mem.eql(u8, name, "user")) "" else try std.fmt.allocPrint(arena, "{s}/", .{name});
+            prefix = try std.fmt.allocPrint(arena, "{s}/", .{name});
             try prefixes.put(arena, prefix, {});
         } else if (std.mem.eql(u8, head, "def-") or std.mem.eql(u8, head, "defn-")) {
             try private.put(arena, try std.mem.concat(arena, u8, &.{ prefix, name }), {});

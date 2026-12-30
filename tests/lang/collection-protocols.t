@@ -147,7 +147,7 @@ and vectors that hold it. The first argument of compare decides.
   ("1.2" "1.10" "2.0") ("1.2" "1.10" "2.0") "2.0"
   "TypeMismatch" :TypeMismatch 1 1 :TypeMismatch
   "boom"
-  #<Ver>
+  #<user/Ver>
   :TypeMismatch
   :ok
 
@@ -258,15 +258,15 @@ has IPrint, V has both and W has none.
   > (prn (->T) (->V))
   > EOF
   $ clozy matrix.clj
-  T | str T-str | str[] [T-str] | pr-str #<T> | pr-str[] [#<T>] | println-str T-str | fmt T-str | join T-str | str2 aT-str
+  T | str T-str | str[] [T-str] | pr-str #<user/T> | pr-str[] [#<user/T>] | println-str T-str | fmt T-str | join T-str | str2 aT-str
   T | print: T-str | println[]: [T-str]
   U | str U-str | str[] [U-str] | pr-str U-pr | pr-str[] [U-pr] | println-str U-str | fmt U-str | join U-str | str2 aU-str
   U | print: U-str | println[]: [U-str]
   V | str V-str | str[] [V-str] | pr-str V-pr | pr-str[] [V-pr] | println-str V-str | fmt V-str | join V-str | str2 aV-str
   V | print: V-str | println[]: [V-str]
-  W | str #<W> | str[] [#<W>] | pr-str #<W> | pr-str[] [#<W>] | println-str #<W> | fmt #<W> | join #<W> | str2 a#<W>
-  W | print: #<W> | println[]: [#<W>]
-  #<T> V-pr
+  W | str #<user/W> | str[] [#<user/W>] | pr-str #<user/W> | pr-str[] [#<user/W>] | println-str #<user/W> | fmt #<user/W> | join #<user/W> | str2 a#<user/W>
+  W | print: #<user/W> | println[]: [#<user/W>]
+  #<user/T> V-pr
 
 A keyword or symbol that is called indirectly uses ILookup, as in (:a x):
 

@@ -105,7 +105,7 @@ literals and defonce exports.
   > EOF
   $ cat > loader.clj <<'EOF'
   > (let [m (load-file "loaded.clj" {:forms ['(def prelude-set #{1 2})]})]
-  >   (println (get m 'n) (sort (get m 's))))
+  >   (println (get m 'user/n) (sort (get m 'user/s))))
   > EOF
   $ clozy run loader.clj
   42 (1 2 3)
@@ -125,8 +125,8 @@ or without the compiler.
   [1]
   $ cat run.err
   error: TypeMismatch
-    at f (fail.clj:1:13)
-    at g (fail.clj:2:17)
+    at user/f (fail.clj:1:13)
+    at user/g (fail.clj:2:17)
     at fail.clj:3:10
   $ clozy build fail.clj -o fail
   $ ./fail 2> packed.err

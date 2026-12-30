@@ -157,10 +157,10 @@ A user type with the name of a sorted type is not a sorted collection.
   > (prn x (= x x) (= x #{}) (= #{} x) (sorted? x))
   > EOF
   $ clozy named.clj
-  #<PersistentTreeSet> true false false false
+  #<user/PersistentTreeSet> true false false false
 
 A deftype that is not a sorted collection keeps its old behavior.
 
   $ clozy -e '(deftype T [a]) (prn (empty (T. 1)) (= (T. 1) (T. 1)))'
-  #<type T>
+  #<type user/T>
   nil false

@@ -35,7 +35,9 @@ get fresh slots for the file.
 ## Consequences
 
 - `env` may carry `:forms` (for example `defmacro` definitions) that are
-  expanded in front of the file. They cross the host boundary as `formcodec`
+  expanded in front of the file. `:forms` may start with an `ns` form to set
+  the starting namespace and require libraries (including files on disk) for
+  `:forms` and the file. `:forms` cross the host boundary as `formcodec`
   bytes (ADR 0012), so they must be code or plain data.
 - A loaded file does not see definitions from the host program's own code or
   from other loaded files—only shared libraries and values passed to it.

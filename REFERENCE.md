@@ -601,7 +601,7 @@ Prefer the libraries below to the `os/` functions.
 - `:require` takes `:as` and `:refer` (a vector or `:all`). `:use` refers
   all names. `:refer-clojure` is ignored. Other clauses are an error.
 - `def-` and `defn-` names are private.
-- A file with no `ns` puts its names in the global namespace.
+- A file with no `ns` puts its names in the `user` namespace.
 
 ### Bundled libraries
 
@@ -942,11 +942,16 @@ from the symbol of each public definition to its value:
 
 ```clojure
 (let [m (load-file "plugin.clj")]
-  ((get m 'greet) "world"))
+  ((get m 'user/greet) "world"))
 ```
 
 `(load-file path {:forms ['(defmacro ...)]})` compiles the quoted forms in
-front of the file. The file can use them, and they are not in the result.
+front of the file. They are not in the result. `:forms` starts in `user` by
+default, so a file that starts with its own `ns` form must refer to those
+definitions with `user/` (or `(:require [user :refer [...]])`), unless
+`:forms` starts with an `ns` form (such as
+`'(ns my.plugin (:require [my.util :as u]))`) for that namespace. All
+symbols defined in that namespace get the `ns/` prefix.
 
 - Only `clozy run` and a program built with `--with-compiler` can do this.
   Elsewhere `load-file` raises `:Unsupported`.
@@ -959,8 +964,8 @@ front of the file. The file can use them, and they are not in the result.
   and in the file. So a value of the program satisfies a protocol that the
   file gets from such a library. A namespace that only the file requires is
   the file's own.
-- A name that the program defines again in its own code (such as a `defn` of
-  a core function) keeps the value of the library in the file.
+- A name that the program defines again in `user` does not replace the
+  `clojure.core` definition. The file keeps the `clojure.core` value.
 - Errors: a file error such as `:FileNotFound`, and `:CompileFailed`.
 
 ## Differences from Clojure

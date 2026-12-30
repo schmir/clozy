@@ -133,7 +133,7 @@ load-file and green threads work inside the REPL.
   > (defn answer [] 42)
   > EOF
   $ clozy <<'EOF'
-  > ((get (load-file "extra.clj") 'answer))
+  > ((get (load-file "extra.clj") 'user/answer))
   > (take! (spawn #(do (sleep 1) :done)))
   > EOF
   42
@@ -262,7 +262,7 @@ session goes on.
   > EOF
   (...)
   [(0 1) (1 ...)]
-  #<type B>
+  #<type user/B>
   error: x
   :next
 

@@ -78,9 +78,6 @@ pub const Runner = struct {
     /// The symbols in the form of each definition of `program`, by the name that it defines.
     /// A macro reaches a definition through the functions that it calls.
     program_mentions: std.StringHashMapUnmanaged([]const []const u8) = .empty,
-    /// The names that the machine has from `program`. The other names of the machine are
-    /// the core library.
-    program_defined: std.StringHashMapUnmanaged(void) = .empty,
     /// The symbols in the function of each macro that is used, by name of the macro.
     mentions: std.StringHashMapUnmanaged([]const []const u8) = .empty,
     /// The function of each compiled macro: an index in `machine.kept`.
@@ -97,7 +94,6 @@ pub const Runner = struct {
         r.defs.deinit(r.gpa);
         r.program.deinit(r.gpa);
         r.waiting.deinit(r.gpa);
-        r.program_defined.deinit(r.gpa);
         var pit = r.program_mentions.valueIterator();
         while (pit.next()) |names| r.gpa.free(names.*);
         r.program_mentions.deinit(r.gpa);
@@ -166,23 +162,17 @@ pub const Runner = struct {
         return false;
     }
 
-    /// Compile the definitions of the program that the machine does not have yet. A
-    /// definition of a name of the core library is left out: the functions of the
-    /// core library, which are compiled already, call that name too.
+    /// Compile the definitions of the program that the machine does not have yet.
+    /// Program names live in their own namespaces, so they do not collide with
+    /// `clojure.core` functions.
     fn compileProgram(r: *Runner, m: *vmrun.Machine, arena: Allocator) Error!void {
-        var forms: std.ArrayList(Form) = .empty;
-        for (r.program.items[r.built_program..]) |f| {
-            const defined = f.list[1].symbol;
-            if (m.gen.globals.contains(defined) and !r.program_defined.contains(defined)) continue;
-            try forms.append(arena, f);
-            try r.program_defined.put(r.gpa, defined, {});
-        }
+        const forms = r.program.items[r.built_program..];
         r.waiting.clearRetainingCapacity();
-        if (forms.items.len == 0) {
+        if (forms.len == 0) {
             r.built_program = r.program.items.len;
             return;
         }
-        const idx = m.compileMore(forms.items, &.{}) orelse {
+        const idx = m.compileMore(forms, &.{}) orelse {
             r.message = try std.fmt.allocPrint(arena, "cannot compile the code before the macro: {s}", .{m.failureText()});
             return error.MacroFailed;
         };

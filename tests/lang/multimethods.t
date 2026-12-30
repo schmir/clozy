@@ -238,7 +238,7 @@ Cross-namespace defmulti and defmethod, and load-file.
   > EOF
   $ cat > loader.clj <<'EOF'
   > (let [m (load-file "plugin.clj")
-  >       g (get m 'greet)]
+  >       g (get m 'user/greet)]
   >   (println (g {:lang :en}) (g {:lang :de})))
   > EOF
   $ clozy run loader.clj

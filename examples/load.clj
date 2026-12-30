@@ -9,5 +9,5 @@
 (def stats (load-file "examples/scripts/stats.clj"))
 
 (println (sort (keys stats)))
-(println ((get stats 'mean) [2 4 6 9]))
-(println ((get stats 'spread) [2 4 6 9]))
+(println ((get stats 'user/mean) [2 4 6 9]))
+(println ((get stats 'user/spread) [2 4 6 9]))

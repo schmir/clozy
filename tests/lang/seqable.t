@@ -27,7 +27,7 @@ method gives a seq, or nil when there is no item.
 A deftype without Seqable is not a sequence.
 
   $ clozy -e '(deftype Other [a]) (prn (:error (try (seq (Other. 1)) (catch e e))))'
-  #<type Other>
+  #<type user/Other>
   :TypeMismatch
 
 A type with only Seqable also works with count, keys, vals and string/join, and

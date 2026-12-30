@@ -40,16 +40,14 @@ const auto_suffix = "__auto";
 
 const Namespace = struct {
     name: []const u8,
-    /// Names are not prefixed. The namespace `user` only.
-    plain: bool = false,
-    /// The functions that start with `string/`. Every name is public.
+    /// Built-in namespaces (`clojure.core` and `string`). Every name is public.
     builtin: bool = false,
     /// Its top-level names. The value is true for a private one.
     defs: std.StringHashMapUnmanaged(bool) = .empty,
     aliases: std.StringHashMapUnmanaged([]const u8) = .empty,
     refers: std.StringHashMapUnmanaged([]const u8) = .empty,
-    /// The plain names that the namespace used, and how often. A definition of one is an error.
-    plain_uses: std.StringHashMapUnmanaged(u32) = .empty,
+    /// The unprefixed names that the namespace used, and how often. A definition of one is an error.
+    unprefixed_uses: std.StringHashMapUnmanaged(u32) = .empty,
     state: enum { declared, loading, loaded } = .declared,
     /// How many reify sites hoisted a type cache. The count is per namespace,
     /// so a site gets the same name in each module that expands the namespace.
@@ -198,14 +196,14 @@ pub const Expander = struct {
 
     locals: std.ArrayList(Local) = .empty,
     namespaces: std.StringHashMapUnmanaged(*Namespace) = .empty,
-    user_ns: Namespace = .{ .name = "user", .plain = true, .state = .loaded },
+    user_ns: Namespace = .{ .name = "user", .state = .loaded },
+    /// The core library. It is the only namespace whose names are not prefixed.
+    core_ns: Namespace = .{ .name = "clojure.core", .builtin = true, .state = .loaded },
     current: *Namespace = undefined,
     macros: std.StringHashMapUnmanaged(void) = .empty,
     /// The full names of the definitions that are expanded so far. `resolve` finds them.
     globals: std.StringHashMapUnmanaged(void) = .empty,
-    /// The names that the program defines in the plain namespace. The core library has none.
-    program_globals: std.StringHashMapUnmanaged(void) = .empty,
-    /// The uses that `plain_uses` counts, in order, so a rollback can undo them.
+    /// The uses that `unprefixed_uses` counts, in order, so a rollback can undo them.
     use_log: std.ArrayList(struct { ns: *Namespace, name: []const u8 }) = .empty,
     /// The record types by full name, with the number of their own fields (ADR 0024).
     records: std.StringHashMapUnmanaged(usize) = .empty,
@@ -234,10 +232,8 @@ pub const Expander = struct {
         const builtin_string = try arena.create(Namespace);
         builtin_string.* = .{ .name = "string", .builtin = true, .state = .loaded };
         try e.namespaces.put(arena, "string", builtin_string);
-        // The core functions have plain names, so clojure.core/inc is inc.
-        const builtin_core = try arena.create(Namespace);
-        builtin_core.* = .{ .name = "clojure.core", .plain = true, .builtin = true, .state = .loaded };
-        try e.namespaces.put(arena, "clojure.core", builtin_core);
+        // The core functions have no prefix, so clojure.core/inc is inc.
+        try e.namespaces.put(arena, "clojure.core", &e.core_ns);
         return e;
     }
 
@@ -481,17 +477,17 @@ pub const Expander = struct {
     }
 
     fn qualified(e: *Expander, ns: *Namespace, name: []const u8) Error![]const u8 {
-        if (ns.plain) return name;
+        if (ns == &e.core_ns) return name;
         return std.fmt.allocPrint(e.arena, "{s}/{s}", .{ ns.name, name });
     }
 
-    /// The global that the symbol `s` means where it is used. In a named namespace, it notes
-    /// a plain name that is not a core name, so that `define` can reject a later definition.
+    /// The global that the symbol `s` means where it is used. Outside `clojure.core`, it notes
+    /// an unprefixed name that is not a core name, so that `define` can reject a later definition.
     fn useName(e: *Expander, s: []const u8) Error![]const u8 {
         const full = try e.globalName(s);
         const cur = e.current;
-        if (!cur.plain and eq(full, s) and std.mem.indexOfScalar(u8, s, '/') == null and !e.isGlobalName(s)) {
-            const entry = try cur.plain_uses.getOrPut(e.arena, s);
+        if (cur != &e.core_ns and eq(full, s) and std.mem.indexOfScalar(u8, s, '/') == null and !e.isGlobalName(s)) {
+            const entry = try cur.unprefixed_uses.getOrPut(e.arena, s);
             if (!entry.found_existing) entry.value_ptr.* = 0;
             entry.value_ptr.* += 1;
             try e.use_log.append(e.arena, .{ .ns = cur, .name = s });
@@ -519,7 +515,7 @@ pub const Expander = struct {
             return s;
         }
         const cur = e.current;
-        if (!cur.plain and cur.defs.contains(s)) return e.qualified(cur, s);
+        if (cur.defs.contains(s)) return e.qualified(cur, s);
         if (cur.refers.get(s)) |full| return full;
         return s;
     }
@@ -567,15 +563,13 @@ pub const Expander = struct {
             return s;
         }
         const cur = e.current;
-        if (!cur.plain and cur.defs.contains(s)) return e.qualified(cur, s);
+        if (cur.defs.contains(s)) return e.qualified(cur, s);
         if (cur.refers.get(s)) |full| return full;
-        // The name of a global means the same where the macro is used, unless that namespace
-        // has its own definition of the name. The prefix says that the plain global is meant.
-        // In a macro of another namespace a global of the program stays plain. The namespace
-        // where the macro is used finds it, as it does for any name that is not core. A
-        // binder gets the prefix too, so it still matches its uses. Code that takes a name
+        // A core global means the same where the macro is used, unless that namespace
+        // has its own definition of the name. The prefix says that the core global is meant.
+        // A binder gets the prefix too, so it still matches its uses. Code that takes a name
         // as text (definitions, fields, methods, :keys) drops the prefix.
-        if (e.isGlobalName(s) and (cur.plain or !e.program_globals.contains(s))) {
+        if (e.isGlobalName(s)) {
             return std.fmt.allocPrint(e.arena, "{s}{s}", .{ core_prefix, s });
         }
         return s;
@@ -599,9 +593,16 @@ pub const Expander = struct {
         return ns;
     }
 
+    fn isReservedNamespace(name: []const u8) bool {
+        return eq(name, "string") or eq(name, "clojure.string") or eq(name, "clojure.core");
+    }
+
     fn nsForm(e: *Expander, args: []const Form) Error!void {
         if (args.len == 0 or args[0] != .symbol) return error.BadNs;
-        if (eq(args[0].symbol, "string")) return error.BadNs;
+        if (isReservedNamespace(args[0].symbol)) {
+            e.diag("cannot use built-in namespace {s}", .{args[0].symbol});
+            return error.BadNs;
+        }
         const ns = try e.getOrCreateNamespace(args[0].symbol);
         const saved_current = e.current;
         const prev_state = ns.state;
@@ -805,34 +806,41 @@ pub const Expander = struct {
 
     // Top level
 
+    fn setRoots(e: *Expander, main_path: []const u8, first_form: ?Form, extra_roots: []const []const u8) Error!void {
+        var roots: std.ArrayList([]const u8) = .empty;
+        if (main_path.len > 0) {
+            if (std.fs.path.dirname(main_path)) |dir| try roots.append(e.arena, dir);
+            if (first_form) |first| {
+                if (first == .list and isCall(first.list, "ns") and first.list.len > 1 and first.list[1] == .symbol) {
+                    const stem = try e.namespacePath(first.list[1].symbol);
+                    const ext = std.fs.path.extension(main_path);
+                    const main_stem = main_path[0 .. main_path.len - ext.len];
+                    if (std.mem.endsWith(u8, main_stem, stem) and main_stem.len > stem.len + 1) {
+                        try roots.append(e.arena, main_stem[0 .. main_stem.len - stem.len - 1]);
+                    }
+                }
+            }
+        }
+        try roots.appendSlice(e.arena, extra_roots);
+        e.roots = roots.items;
+    }
+
     /// Expand a program: the forms that the user wrote.
     /// It gives the forms that were read.
     pub fn program(e: *Expander, src: []const u8, main_path: []const u8, extra_roots: []const []const u8) Error![]const Form {
         const file = if (main_path.len > 0) main_path else "input";
         const read_forms = try e.read(file, try skipShebang(e.arena, src));
         const forms = read_forms.forms;
-        var roots: std.ArrayList([]const u8) = .empty;
-        if (main_path.len > 0) {
-            if (std.fs.path.dirname(main_path)) |dir| try roots.append(e.arena, dir);
-            if (forms.len > 0 and forms[0] == .list and isCall(forms[0].list, "ns") and forms[0].list.len > 1 and forms[0].list[1] == .symbol) {
-                const stem = try e.namespacePath(forms[0].list[1].symbol);
-                const ext = std.fs.path.extension(main_path);
-                const main_stem = main_path[0 .. main_path.len - ext.len];
-                if (std.mem.endsWith(u8, main_stem, stem) and main_stem.len > stem.len + 1) {
-                    try roots.append(e.arena, main_stem[0 .. main_stem.len - stem.len - 1]);
-                }
-            }
-        }
-        try roots.appendSlice(e.arena, extra_roots);
-        e.roots = roots.items;
+        try e.setRoots(main_path, if (forms.len > 0) forms[0] else null, extra_roots);
         try e.topAll(file, src, forms, read_forms.starts);
         return forms;
     }
 
     /// Expand forms that a program gives to a file that it loads: macros and
-    /// helpers that the file can use. They are in the user namespace, like the
-    /// core library, and come before the file.
-    pub fn prelude(e: *Expander, forms: []const Form) Error!void {
+    /// helpers that the file can use. They start in the user namespace, and may
+    /// include an `ns` form to switch the namespace and require libraries.
+    pub fn prelude(e: *Expander, forms: []const Form, main_path: []const u8, extra_roots: []const []const u8) Error!void {
+        try e.setRoots(main_path, if (forms.len > 0) forms[0] else null, extra_roots);
         try e.topAll("", "", forms, null);
     }
 
@@ -846,6 +854,9 @@ pub const Expander = struct {
     }
 
     pub fn expandCore(e: *Expander, src: []const u8) Error!void {
+        const saved_current = e.current;
+        e.current = &e.core_ns;
+        defer e.current = saved_current;
         e.library = "clojure.core";
         defer e.library = null;
         const read_forms = try e.read("core.clj", src);
@@ -921,7 +932,6 @@ pub const Expander = struct {
             }
         };
         try W.int(out, gpa, e.gensym_counter);
-        try W.int(out, gpa, e.user_ns.reify_sites);
         try W.int(out, gpa, e.macros.count());
         var mit = e.macros.keyIterator();
         while (mit.next()) |k| try W.str(out, gpa, k.*);
@@ -976,7 +986,6 @@ pub const Expander = struct {
         };
         var r: codec.Reader = .{ .bytes = bytes };
         e.gensym_counter = try R.int(&r);
-        e.user_ns.reify_sites = try R.int(&r);
         const n_macros = try R.int(&r);
         try e.macros.ensureUnusedCapacity(e.arena, n_macros);
         for (0..n_macros) |_| e.macros.putAssumeCapacity(try R.str(&r), {});
@@ -1050,9 +1059,9 @@ pub const Expander = struct {
         e.macro_synced = cp.macro_synced;
         while (e.use_log.items.len > cp.use_len) {
             const use = e.use_log.pop().?;
-            const count = use.ns.plain_uses.getPtr(use.name).?;
+            const count = use.ns.unprefixed_uses.getPtr(use.name).?;
             count.* -= 1;
-            if (count.* == 0) _ = use.ns.plain_uses.remove(use.name);
+            if (count.* == 0) _ = use.ns.unprefixed_uses.remove(use.name);
         }
         e.current = cp.current;
         e.current.state = cp.current_state;
@@ -1342,16 +1351,16 @@ pub const Expander = struct {
                         for (value.vector) |name| {
                             if (name != .symbol) return error.BadForm;
                             // The prefix of a syntax-quote is not part of the key.
-                            const plain = plainName(name.symbol);
+                            const stripped = stripCorePrefix(name.symbol);
                             const lookup: Form = if (isKeyword(key, "keys"))
-                                .{ .keyword = plain }
+                                .{ .keyword = stripped }
                             else if (isKeyword(key, "strs"))
-                                .{ .string = plain }
+                                .{ .string = stripped }
                             else
                                 try e.call("quote", &.{name});
                             // As in Clojure, foo/bar looks up foo/bar and binds bar.
                             // A name with the prefix stays whole, so the uses in the macro find it.
-                            const local: Form = if (plain.ptr != name.symbol.ptr) name else .{ .symbol = unqualified(name.symbol) };
+                            const local: Form = if (stripped.ptr != name.symbol.ptr) name else .{ .symbol = unqualified(name.symbol) };
                             try e.bindPattern(local, try e.getForm(g, lookup, defaultFor(defaults, local.symbol)), out);
                         }
                     } else {
@@ -1367,7 +1376,7 @@ pub const Expander = struct {
     const core_prefix = "clojure.core/";
 
     /// The name without the prefix that a syntax-quote writes for a core global.
-    fn plainName(name: []const u8) []const u8 {
+    fn stripCorePrefix(name: []const u8) []const u8 {
         if (std.mem.startsWith(u8, name, core_prefix) and name.len > core_prefix.len) return name[core_prefix.len..];
         return name;
     }
@@ -1595,9 +1604,9 @@ pub const Expander = struct {
 
     /// Record a definition of the current namespace, and give its full name.
     fn define(e: *Expander, quoted: []const u8, private: bool) Error![]const u8 {
-        const short = plainName(quoted);
-        if (!e.current.plain) {
-            if (!e.current.defs.contains(short) and e.current.plain_uses.contains(short)) {
+        const short = stripCorePrefix(quoted);
+        if (e.current != &e.core_ns) {
+            if (!e.current.defs.contains(short) and e.current.unprefixed_uses.contains(short)) {
                 e.diag("{s} is used before its definition in {s}; declare it first", .{ short, e.current.name });
                 return error.UsedBeforeDefinition;
             }
@@ -1606,7 +1615,6 @@ pub const Expander = struct {
         }
         const name = try e.qualified(e.current, short);
         try e.globals.put(e.arena, name, {});
-        if (e.core_done and e.current.plain) try e.program_globals.put(e.arena, name, {});
         return name;
     }
 
@@ -1696,7 +1704,7 @@ pub const Expander = struct {
 
     fn defprotocolForm(e: *Expander, args: []const Form) Error!Form {
         if (args.len < 1 or args[0] != .symbol) return error.BadForm;
-        const proto_short = args[0].symbol;
+        const proto_short = stripCorePrefix(args[0].symbol);
         var rest = args[1..];
         if (rest.len > 0 and rest[0] == .string) rest = rest[1..];
         while (rest.len >= 2 and rest[0] == .keyword) rest = rest[2..];
@@ -1716,7 +1724,7 @@ pub const Expander = struct {
                 e.diag("defprotocol method must be (name [this ...] ...)", .{});
                 return error.BadForm;
             }
-            const m_short = plainName(item.list[0].symbol);
+            const m_short = unqualified(item.list[0].symbol);
             var sigs = item.list[1..];
             if (sigs.len > 0 and sigs[sigs.len - 1] == .string) sigs = sigs[0 .. sigs.len - 1];
             if (sigs.len == 0) {
@@ -1839,7 +1847,7 @@ pub const Expander = struct {
                     e.diag("invalid protocol method implementation", .{});
                     return error.BadForm;
                 }
-                const mname = plainName(m[0].symbol);
+                const mname = unqualified(m[0].symbol);
                 const params = m[1].vector;
                 for (params) |p| {
                     if (p == .symbol and eq(p.symbol, "&")) {
@@ -2003,7 +2011,7 @@ pub const Expander = struct {
     /// field after its own fields, `__extmap`, for the keys that are not fields (ADR 0024).
     fn deftypeForm(e: *Expander, args: []const Form, record: bool) Error!Form {
         if (args.len < 2 or args[0] != .symbol or args[1] != .vector) return error.BadForm;
-        const type_short = args[0].symbol;
+        const type_short = stripCorePrefix(args[0].symbol);
         const raw_fields = args[1].vector;
         const form_name = if (record) "defrecord" else "deftype";
         if (raw_fields.len > (if (record) @as(usize, 61) else 62)) {
@@ -2016,9 +2024,9 @@ pub const Expander = struct {
             var fname: []const u8 = undefined;
             var mutable = false;
             if (rf == .symbol) {
-                fname = plainName(rf.symbol);
+                fname = unqualified(rf.symbol);
             } else if (rf == .list and rf.list.len == 2 and rf.list[0] == .symbol and eq(rf.list[0].symbol, "%mutable") and rf.list[1] == .symbol) {
-                fname = plainName(rf.list[1].symbol);
+                fname = unqualified(rf.list[1].symbol);
                 mutable = true;
                 mut_mask |= (@as(i64, 1) << @intCast(idx));
             } else {
@@ -2477,7 +2485,6 @@ test "the core snapshot is the core library, expanded" {
     const loaded = try Expander.init(arena, &r2);
     try loaded.loadCore(src, bytes.items, code);
     try std.testing.expectEqual(fresh.gensym_counter, loaded.gensym_counter);
-    try std.testing.expectEqual(fresh.user_ns.reify_sites, loaded.user_ns.reify_sites);
     try std.testing.expect(loaded.core_done);
     try std.testing.expectEqual(@as(usize, 0), loaded.out.items.len);
     try std.testing.expectEqual(fresh.out.items.len, loaded.core_entries.len);

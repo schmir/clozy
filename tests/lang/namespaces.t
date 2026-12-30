@@ -138,3 +138,68 @@ namespace can define it after a use.
   > EOF
   $ clozy run core-name.clj
   mine
+
+The user namespace follows the same rules as named namespaces: forward
+references fail with UsedBeforeDefinition unless declared, private definitions
+are hidden from other namespaces, and redefining core names does not affect
+clojure.core, destructuring, or syntax-quote.
+
+  $ cat > user-before.clj <<'EOF'
+  > (defn f [] (g))
+  > (defn g [] 1)
+  > EOF
+  $ clozy run user-before.clj 2>&1 | head -1
+  compile error: user-before.clj:2:1: UsedBeforeDefinition: g is used before its definition in user; declare it first
+  $ cat > user-ns-before.clj <<'EOF'
+  > (ns user)
+  > (defn f [] (g))
+  > (defn g [] 1)
+  > EOF
+  $ clozy run user-ns-before.clj 2>&1 | head -1
+  compile error: user-ns-before.clj:3:1: UsedBeforeDefinition: g is used before its definition in user; declare it first
+  $ cat > user-declared.clj <<'EOF'
+  > (declare g)
+  > (defn f [] (g))
+  > (defn g [] 1)
+  > (println (f))
+  > EOF
+  $ clozy run user-declared.clj
+  1
+  $ cat > leak-first.clj <<'EOF'
+  > (defn helper [] :user)
+  > (require '[lib.leak :as l])
+  > (println (l/pub))
+  > EOF
+  $ clozy run -I lib leak-first.clj 2>&1 | head -1
+  compile error: lib/lib/leak.clj:3:1: UsedBeforeDefinition: helper is used before its definition in lib.leak; declare it first
+  $ cat > user-priv.clj <<'EOF'
+  > (defn- secret [] :no)
+  > (ns other)
+  > (println (user/secret))
+  > EOF
+  $ clozy run user-priv.clj 2>&1 | head -1
+  compile error: user-priv.clj:3:10: PrivateName: user/secret is private
+  $ cat > user-pub.clj <<'EOF'
+  > (defn pub [] :yes)
+  > (ns other (:require [user :refer [pub]]))
+  > (println (user/pub) (pub))
+  > EOF
+  $ clozy run user-pub.clj
+  :yes :yes
+  $ cat > user-redef.clj <<'EOF'
+  > (defn concat [& _] :mine)
+  > (defn seq [_] :mine)
+  > (defn reverse [_] :mine)
+  > (println `(a ~@[1 2] b) (let [[a & more] [1 2 3]] [a more]) (clojure.core/reverse [1 2]) (reverse [1 2]))
+  > EOF
+  $ clozy run user-redef.clj
+  (a 1 2 b) [1 (2 3)] (2 1) :mine
+
+Built-in namespaces cannot be entered with ns.
+
+  $ printf '(ns clojure.core)\n' > bad-core.clj
+  $ clozy run bad-core.clj 2>&1 | head -1
+  compile error: bad-core.clj:1:1: BadNs: cannot use built-in namespace clojure.core
+  $ printf '(ns clojure.string)\n' > bad-str.clj
+  $ clozy run bad-str.clj 2>&1 | head -1
+  compile error: bad-str.clj:1:1: BadNs: cannot use built-in namespace clojure.string

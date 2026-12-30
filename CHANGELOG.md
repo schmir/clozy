@@ -4,11 +4,23 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
-- Reject the use of a name before its definition in a named namespace. As in
-  Clojure, a function must be defined, or declared with `declare`, before
-  another function uses it. If a namespace defines a name that one of its
-  earlier forms used, the compile error is `UsedBeforeDefinition`. This
-  holds for a file that `load-file` or `require` loads too.
+- Make `user` a normal prefixed namespace (`user/name`). Only `clojure.core`
+  uses unprefixed globals now, so definitions in `user` no longer shadow
+  `clojure.core` functions or macros, `def-` and `defn-` in `user` are
+  private to other namespaces, and `user` checks `UsedBeforeDefinition` like
+  every other namespace. Type, record, and stack-trace names in `user`
+  include the `user/` prefix. `(ns clojure.core)` and `(ns clojure.string)`
+  are now rejected with `BadNs`.
+- Return `'user/name` keys from `load-file` for files in `user` (instead of
+  unqualified `'name`), and let `:forms` start with an `ns` form to set the
+  namespace and require libraries (including files on disk) for `:forms` and
+  the loaded file.
+- Reject the use of a name before its definition in every namespace,
+  including `user`. As in Clojure, a function must be defined, or declared
+  with `declare`, before another function uses it. If a namespace defines a
+  name that one of its earlier forms used, the compile error is
+  `UsedBeforeDefinition`. This holds for a file that `load-file` or
+  `require` loads too.
 - Fix a file with two `ns` forms where the second requires the first. It
   failed with `ImportCycle`. So did a later require of the last namespace of
   a library file.
@@ -17,10 +29,9 @@ All notable changes to clozy are in this file.
   local function called `reset!` in `letfn`, hid the function that the macro
   wrote (`for`, `letfn`, `defmacro` and the macros of the program). A
   syntax-quote now writes `clojure.core/map` for a core name, as Clojure
-  does, so `(= `first
-  'first)`is false. A local that has the name of a global gets another name in the output, so a stack trace can show`first__12`.
-  A macro of another namespace still sees a core name that the program
-  redefines in the user namespace.
+  does, so ``(= `first 'first)`` is false. A local that has the name of a
+  global gets another name in the output, so a stack trace can show
+  `first__12`.
 - Fix `(:require [clojure.string :refer :all])` and `(:use clojure.string)`.
   They imported no names.
 - Fix a local called `set`, `throw` or `recur`. It hid the function or the

@@ -11,6 +11,7 @@ counts: defn, and def of a constant, a function or a literal.
   > (defmacro m [x] (+ offset (private-helper (helper x))))
   > (defmacro lookup [k] (get table k))
   > (println (m 21) (lookup :a) (lookup :b))
+  > (declare later)
   > (defmacro early [] (later))
   > (defn later [] :later)
   > (println (early))
@@ -52,20 +53,21 @@ that needs it fails when it runs, and the other macros are not affected.
   > (println (bad))
   > EOF
   $ clozy run test.clj
-  compile error: test.clj:4:10: MacroFailed: macro bad failed: UndefinedGlobal: conn
+  compile error: test.clj:4:10: MacroFailed: macro user/bad failed: UndefinedGlobal: user/conn
   [1]
 
 A program that replaces a function of the core library does not break the
-macros of the core library. A macro sees the function of the core library.
+macros or functions of the core library. A macro in user sees the user
+definition.
 
   $ cat > test.clj <<'EOF'
   > (defn reverse [x] :mine)
   > (defn concat [& xs] :mine)
-  > (defmacro m [] (vec (concat (reverse [1 2]) [3])))
+  > (defmacro m [] (list 'quote [(reverse [1 2]) (concat 1) (clojure.core/reverse [1 2])]))
   > (println (m) (reverse [1 2]) (concat 1) (cond-> 1 true inc) (->> [1 2 3] (map inc) (reduce +)))
   > EOF
   $ clozy run test.clj
-  [2 1 3] :mine :mine 2 9
+  [:mine :mine (2 1)] :mine :mine 2 9
 
 A function that a macro reaches through another function is the new one when
 the program defines it again.
@@ -109,7 +111,7 @@ A file that load-file compiles has its own functions for its macros.
   > EOF
   $ cat > test.clj <<'EOF'
   > (let [m (load-file "mod.clj")]
-  >   (println (get m 'r)))
+  >   (println (get m 'user/r)))
   > EOF
   $ clozy run test.clj
   12
@@ -126,7 +128,7 @@ runs it.
   > (println (try (load-file "mod.clj") (catch e (:message e))))
   > EOF
   $ clozy run test.clj
-  CompileFailed: mod.clj:2:8: MacroFailed: macro uses-host failed: UndefinedGlobal: host-fn
+  CompileFailed: mod.clj:2:8: MacroFailed: macro user/uses-host failed: UndefinedGlobal: host-fn
 
 A packed program has the same result, also with the compiler in it.
 

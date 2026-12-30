@@ -70,8 +70,8 @@ take the definitions of a file that was loaded before it.
   $ echo '(defn check [x] (= x 1))' > first.clj
   $ echo '(defn check [x] (= x 2))' > second.clj
   $ cat > both.clj <<'EOF'
-  > (let [a (get (load-file "first.clj") 'check)
-  >       b (get (load-file "second.clj") 'check)]
+  > (let [a (get (load-file "first.clj") 'user/check)
+  >       b (get (load-file "second.clj") 'user/check)]
   >   (println (a 1) (a 2) (b 1) (b 2)))
   > EOF
   $ clozy run both.clj
@@ -85,7 +85,7 @@ keeps the one of the library.
   > EOF
   $ cat > redefine.clj <<'EOF'
   > (defn boolean [x] :mine)
-  > (println (boolean 1) ((get (load-file "own.clj") 'check)))
+  > (println (boolean 1) ((get (load-file "own.clj") 'user/check)))
   > EOF
   $ clozy run redefine.clj
   :mine true
@@ -96,3 +96,32 @@ A program built with --with-compiler gives the same to the files that it loads.
   $ ./main-built
   true from main from mod
   written in mod
+
+load-file can put a file and its :forms prelude into a chosen namespace by
+starting :forms with an ns form. The file sees prelude definitions
+unqualified, even when it has an ns form for that namespace, :require in that
+ns form finds files on disk, and auto-resolved keywords and types use that
+namespace.
+
+  $ cat > helper_lib.clj <<'EOF'
+  > (ns helper-lib)
+  > (defn triple [x] (* 3 x))
+  > EOF
+  $ cat > plugin_ns.clj <<'EOF'
+  > (ns my.plugin)
+  > (deftype T [])
+  > (defn info [] [::kw (pr-str T) (helper 5)])
+  > EOF
+  $ cat > no_ns.clj <<'EOF'
+  > (deftype U [])
+  > (defn info [] [::tag (pr-str U) (h/triple 6)])
+  > EOF
+  $ cat > use_ns.clj <<'EOF'
+  > (let [m1 (load-file "plugin_ns.clj" {:forms ['(ns my.plugin) '(defn helper [x] (* 2 x))]})
+  >       m2 (load-file "no_ns.clj" {:forms ['(ns my.other (:require [helper-lib :as h]))]})]
+  >   (println ((get m1 'my.plugin/info)) (sort (keys m1)))
+  >   (println ((get m2 'my.other/info)) (sort (keys m2))))
+  > EOF
+  $ clozy run use_ns.clj
+  [:my.plugin/kw #<type my.plugin/T> 10] (my.plugin/->T my.plugin/T my.plugin/info)
+  [:my.other/tag #<type my.other/U> 18] (my.other/->U my.other/U my.other/info)

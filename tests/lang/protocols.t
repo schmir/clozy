@@ -43,7 +43,7 @@ Basic defprotocol, deftype, constructors (->Type, new, Type.), field access
   true false true
   true false true
   true true
-  #<type Point> #<Point>
+  #<type user/Point> #<user/Point>
   true true :ArityMismatch :ArityMismatch :NoSuchField
 
 Mutable fields (^:volatile-mutable and ^:unsynchronized-mutable), set! inside
@@ -247,8 +247,8 @@ Cross-namespace protocols and deftype, hierarchies with deftype, and load-file.
   > EOF
   $ cat > loader.clj <<'EOF'
   > (let [m (load-file "mod.clj")
-  >       w ((get m '->Wrap) 42)]
-  >   (println ((get m 'get-val) w) (instance? (get m 'Wrap) w)))
+  >       w ((get m 'user/->Wrap) 42)]
+  >   (println ((get m 'user/get-val) w) (instance? (get m 'user/Wrap) w)))
   > EOF
   $ clozy run loader.clj
   42 true

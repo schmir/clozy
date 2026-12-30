@@ -46,7 +46,7 @@ const Loader = struct {
     /// The `load_hook` of vmhost.zig: compile the file, and give the number
     /// of its init function. `request` is the vector `[path forms]` that
     /// `%load-module` was called with, as the bytes that `formcodec` reads.
-    /// `forms` is the code that the file sees, and may be left out.
+    /// `forms` may be left out or nil.
     fn load(ctx: ?*anyopaque, request: []const u8) vmhost.LoadResult {
         const l: *Loader = @ptrCast(@alignCast(ctx.?));
         return l.loadFile(request) catch |err| .{ .fail = @errorName(err) };
@@ -450,14 +450,14 @@ test "load-file gives the functions of a file to the program that runs" {
     const out = try runLoading(
         \\(def m (load-file "tests/load/lib.clj"))
         \\(println (sort (keys m)))
-        \\(println ((get m 'add-base) 5))
-        \\(println ((get m 'shout) "from the program"))
-        \\(println (reduce + ((get m 'squares) 5)))
-        \\(println ((get (load-file "tests/load/lib.clj") 'add-base) 1))
+        \\(println ((get m 'user/add-base) 5))
+        \\(println ((get m 'user/shout) "from the program"))
+        \\(println (reduce + ((get m 'user/squares) 5)))
+        \\(println ((get (load-file "tests/load/lib.clj") 'user/add-base) 1))
     );
     defer std.testing.allocator.free(out);
     try std.testing.expectEqualStrings(
-        "(add-base base shout squares)\n105\nFROM THE PROGRAM\n16\n30\n101\n",
+        "(user/add-base user/base user/shout user/squares)\n105\nFROM THE PROGRAM\n16\n30\n101\n",
         out,
     );
 }
@@ -469,13 +469,37 @@ test "load-file gives the file the forms of its environment" {
         \\                  '(defn twice [x] (* 2 x))]})
         \\(def m (load-file "tests/load/filters.clj" env))
         \\(println (sort (keys m)))
-        \\(println ((get m 'filter-web) {"path" "src/web"}) ((get m 'filter-web) {"path" "x"}))
-        \\(println ((get m 'filter-doubled) 21))
-        \\(println ((get (load-file "tests/load/lib.clj" nil) 'add-base) 1))
+        \\(println ((get m 'user/filter-web) {"path" "src/web"}) ((get m 'user/filter-web) {"path" "x"}))
+        \\(println ((get m 'user/filter-doubled) 21))
+        \\(println ((get (load-file "tests/load/lib.clj" nil) 'user/add-base) 1))
     );
     defer std.testing.allocator.free(out);
     try std.testing.expectEqualStrings(
-        "(filter-all filter-doubled filter-web helper wanted)\ntrue false\n42\n101\n",
+        "(user/filter-all user/filter-doubled user/filter-web user/helper user/wanted)\ntrue false\n42\n101\n",
+        out,
+    );
+}
+
+test "load-file supports an ns form in :forms" {
+    const out = try runLoading(
+        \\(def m1 (load-file "tests/load/lib.clj"
+        \\                   {:forms ['(ns my.plugin (:require [my.util :as u]))]}))
+        \\(println (sort (keys m1)) ((get m1 'my.plugin/add-base) 2))
+        \\(def env {:forms ['(ns my.filters)
+        \\                  '(defmacro define-filter [name & body]
+        \\                     `(defn ~(symbol (str "filter-" name)) ~@body))
+        \\                  '(defn twice [x] (* 2 x))]})
+        \\(def m2 (load-file "tests/load/filters.clj" env))
+        \\(println (sort (keys m2)) ((get m2 'my.filters/filter-doubled) 21))
+        \\(mapv (fn [bad]
+        \\        (println (try (load-file "tests/load/lib.clj" bad) (catch e (:error e)))))
+        \\      [{:forms ['(ns clojure.core)]} {:forms ['(ns string)]}])
+    );
+    defer std.testing.allocator.free(out);
+    try std.testing.expectEqualStrings(
+        "(my.plugin/add-base my.plugin/base my.plugin/shout my.plugin/squares) 102\n" ++
+            "(my.filters/filter-all my.filters/filter-doubled my.filters/filter-web my.filters/helper my.filters/wanted) 42\n" ++
+            ":CompileFailed\n:CompileFailed\n",
         out,
     );
 }
@@ -514,10 +538,10 @@ test "load-file gives a map when the file replaces assoc and hash-map" {
     const out = try runLoading(
         \\(def m (load-file "tests/load/shadow.clj"))
         \\(println (sort (keys m)))
-        \\(println ((get m 'hello)) ((get m 'assoc) {} 1 2))
+        \\(println ((get m 'user/hello)) ((get m 'user/assoc) {} 1 2))
     );
     defer std.testing.allocator.free(out);
-    try std.testing.expectEqualStrings("(assoc hash-map hello)\nhi :not-a-map\n", out);
+    try std.testing.expectEqualStrings("(user/assoc user/hash-map user/hello)\nhi :not-a-map\n", out);
 }
 
 test "load-file takes forms with big strings" {
@@ -528,7 +552,7 @@ test "load-file takes forms with big strings" {
         \\(println (sort (keys m)))
     );
     defer std.testing.allocator.free(out);
-    try std.testing.expectEqualStrings("(add-base base shout squares)\n", out);
+    try std.testing.expectEqualStrings("(user/add-base user/base user/shout user/squares)\n", out);
 }
 
 test "load-file keeps sets in prelude forms as sets" {
@@ -544,8 +568,8 @@ test "load-file keeps sets in prelude forms as sets" {
 test "load-file exports defonce definitions" {
     const out = try runLoading(
         \\(def m (load-file "tests/load/defonce.clj"))
-        \\(println (sort (keys m)) (get m 'value) @(get m 'hits))
+        \\(println (sort (keys m)) (get m 'user/value) @(get m 'user/hits))
     );
     defer std.testing.allocator.free(out);
-    try std.testing.expectEqualStrings("(hits value) 1 1\n", out);
+    try std.testing.expectEqualStrings("(user/hits user/value) 1 1\n", out);
 }

@@ -1558,7 +1558,9 @@
 ;
 ; `env` is a map that says what else the file sees. `:forms` is a vector of quoted
 ; forms, such as a `defmacro`, that are compiled in front of the file. They are in
-; the module of the file, and their definitions are not in the result.
+; the module of the file, and their definitions are not in the result. `:forms` may
+; start with an `ns` form to set the namespace and require libraries for `:forms`
+; and the file.
 (defn load-file
   ([path] (load-file path nil))
   ([path env]

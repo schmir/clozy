@@ -104,7 +104,7 @@ their meaning.
   > (defn map [& _] :mine)
   > (defn helper [x] :mine)
   > (defmacro twice [x] `(do ~x ~x))
-  > (println (for [x [1 2]] (inc x)) (twice 5) (dbl 4) (helper 4))
+  > (println (for [x [1 2]] (inc x)) (twice 5) (user/dbl 4) (helper 4))
   > (println (letfn [(g [] 1)] (g)))
   > EOF
   $ clozy run other-ns.clj
@@ -130,14 +130,17 @@ a core function.
   > (defmacro m2 [n] `(deftype ~n [] Sh (area [this] 2)))
   > (defmacro m3 [n] `(defrecord ~n [name type]))
   > (defmacro m4 [] `(let [{:keys [name] :or {name 9}} {}] name))
-  > (defmacro m5 [] `(do (defn name [x] 5) (name 1)))
+  > (defmacro m5 [] `(defn name [x] 5))
   > (defmacro m6 [] `(let [first 7] first))
-  > (defmacro m7 [] `(do (defprotocol P (name [x])) (extend-type Long P (name [x] 1)) (name 1)))
+  > (defmacro m7 [] `(do (defprotocol P (name [x])) (extend-type Long P (name [x] 1))))
   > (defmacro m8 [] `(let [{:syms [first]} (quote {first 1})] first))
   > (m2 T)
   > (m3 Person)
   > (println (area (m1)) (area (T.)) (:name (map->Person {:name "a"})))
-  > (println (m4) (m5) (m6) (m7) (m8))
+  > (m5)
+  > (def r5 (name 1))
+  > (m7)
+  > (println (m4) r5 (m6) (name 1) (m8))
   > EOF
   $ clozy run global-named.clj
   1 2 a

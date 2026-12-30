@@ -12,10 +12,10 @@ defrecord defines a type that has fields and acts as a map of them.
   > (prn (into {} p) (select-keys p [:x]) (update p :x inc) (merge p {:y 5}))
   > EOF
   $ clozy test.clj
-  #Point{:x 1, :y 2} "#Point{:x 1, :y 2}" [#Point{:x 1, :y 2}] #Point{:x 1, :y 2} #Point{:x 1, :y 2}
+  #user/Point{:x 1, :y 2} "#user/Point{:x 1, :y 2}" [#user/Point{:x 1, :y 2}] #user/Point{:x 1, :y 2} #user/Point{:x 1, :y 2}
   1 2 nil 1 :none true false
   true true false 2 (:x :y) (1 2) ([:x 1] [:y 2])
-  {:x 1, :y 2} {:x 1} #Point{:x 2, :y 2} #Point{:x 1, :y 5}
+  {:x 1, :y 2} {:x 1} #user/Point{:x 2, :y 2} #user/Point{:x 1, :y 5}
 
 A key that is not a field goes to the extension map. dissoc of a field gives a
 plain map.
@@ -29,9 +29,9 @@ plain map.
   > (prn (Point. 1 2 {:source 1} {:extra 3}) (= p (Point. 1 2 nil nil)))
   > EOF
   $ clozy test.clj
-  #Point{:x 1, :y 2, :z 3} 3 3 #Point{:x 1, :y 2} true {:y 2}
-  #Point{:x 1, :y 2, :w 4} #Point{:x 1, :y 2, :q 1} #Point{:x 1, :y 9}
-  #Point{:x 1, :y 2, :extra 3} true
+  #user/Point{:x 1, :y 2, :z 3} 3 3 #user/Point{:x 1, :y 2} true {:y 2}
+  #user/Point{:x 1, :y 2, :w 4} #user/Point{:x 1, :y 2, :q 1} #user/Point{:x 1, :y 9}
+  #user/Point{:x 1, :y 2, :extra 3} true
 
 = and hash use the type and the values. A record is not equal to a map.
 
@@ -46,7 +46,7 @@ plain map.
   $ clozy test.clj
   true false false
   false false false
-  true {#Point{:x 1, :y 2} 1} #{#Point{:x 1, :y 2}} :a
+  true {#user/Point{:x 1, :y 2} 1} #{#user/Point{:x 1, :y 2}} :a
 
 Method bodies see the fields and the name of the type. Protocols that the specs
 give replace the generated ones.
@@ -70,13 +70,13 @@ give replace the generated ones.
 A record cannot be emptied, and a field name is used once.
 
   $ clozy -e '(defrecord R [a]) (prn (try (empty (R. 1)) (catch e (ex-message e))))'
-  #<type R>
-  "Can't create empty: R"
+  #<type user/R>
+  "Can't create empty: user/R"
   $ clozy -e '(defrecord R [a a])' 2>&1 | head -3
   compile error: repl:1:1: BadForm: duplicate defrecord field a
 
 dissoc of several keys works when a field goes first.
 
   $ clozy -e '(defrecord R [a b]) (prn (dissoc (R. 1 2) :a :b) (apply dissoc (assoc (R. 1 2) :c 3) [:a :c]))'
-  #<type R>
+  #<type user/R>
   {} {:b 2}
