@@ -4,6 +4,8 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `format` with a width or a precision that is too big for a number. It
+  crashed. It now raises `:Overflow`.
 - Fix `set-gc-threshold` with a negative number. It crashed. It now raises
   `:TypeMismatch`.
 - A local with the name of a core form, such as `let`, `if` or `fn`, no

@@ -45,3 +45,15 @@ format or join.
   [1+2 Foo(3)]
   [recovered]
   2012
+
+A width or a precision that does not fit in a number is an error.
+
+  $ cat > format-width.clj <<'EOF'
+  > (println (format "%5d|%-5d|%05d" 1 2 3))
+  > (doseq [f ["%99999999999999999999d" "%.99999999999999999999f"]]
+  >   (println (try (format f 1) (catch :default e (:error e)))))
+  > EOF
+  $ clozy run format-width.clj
+      1|2    |00003
+  :Overflow
+  :Overflow

@@ -274,12 +274,12 @@ pub fn format(args: []const Value) Value {
             if (f[i] == '-') left = true else zeros = true;
         }
         var width: usize = 0;
-        while (i < f.len and std.ascii.isDigit(f[i])) : (i += 1) width = width * 10 + (f[i] - '0');
+        while (i < f.len and std.ascii.isDigit(f[i])) : (i += 1) width = appendDigit(width, f[i]);
         var precision: ?usize = null;
         if (i < f.len and f[i] == '.') {
             i += 1;
             var pr: usize = 0;
-            while (i < f.len and std.ascii.isDigit(f[i])) : (i += 1) pr = pr * 10 + (f[i] - '0');
+            while (i < f.len and std.ascii.isDigit(f[i])) : (i += 1) pr = appendDigit(pr, f[i]);
             precision = @min(pr, 20);
         }
         if (i >= f.len) fatal("TypeMismatch");
@@ -338,6 +338,12 @@ pub fn format(args: []const Value) Value {
     }
     if (next_arg != args.len) fatal("ArityMismatch");
     return out.finish();
+}
+
+/// The number n with the digit c added at the end. A number that does not fit is an error.
+fn appendDigit(n: usize, c: u8) usize {
+    const shifted = std.math.mul(usize, n, 10) catch fatal("Overflow");
+    return std.math.add(usize, shifted, c - '0') catch fatal("Overflow");
 }
 
 // Globs, as in Java.
