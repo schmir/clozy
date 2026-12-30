@@ -4,6 +4,9 @@ All notable changes to clozy are in this file.
 
 ## Unreleased
 
+- Fix `wait-fd` with a bad argument. A caught error left the thread waiting,
+  so a later `take!` could return too early. A number that does not fit in a
+  C int now raises `:TypeMismatch`, where it crashed.
 - Fix `apply` called through a value, as in
   `((identity apply) + 1 (sorted-set 2 3))`. The function was lost when the
   last argument was a `sorted-set` or another `Seqable` instance.

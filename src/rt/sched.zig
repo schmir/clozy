@@ -354,9 +354,12 @@ pub fn waitFdTry(fp: usize, fd: Value, events: Value) Value {
     const t = &threads[current];
     t.top = fp + 24;
     if (takeCompleted()) |r| return r;
+    // Check the arguments before setWait: an error after it would leave the thread waiting.
+    const wait_fd = std.math.cast(i32, number(fd)) orelse err.fatal("TypeMismatch");
+    const wait_events = std.math.cast(i32, number(events)) orelse err.fatal("TypeMismatch");
     setWait(t, .fd);
-    t.wait_fd = @intCast(number(fd));
-    t.wait_events = @intCast(number(events));
+    t.wait_fd = wait_fd;
+    t.wait_events = wait_events;
     t.state = .blocked;
     return 0;
 }

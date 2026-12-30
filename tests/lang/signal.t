@@ -53,3 +53,21 @@ A pid or a signal that does not fit in a C int is an error.
   $ clozy run kill-range.clj
   :TypeMismatch
   :TypeMismatch
+
+A wait-fd with a bad argument is an error and does not leave the thread
+waiting. The take! below has no sender, so it ends in a deadlock, not in a
+wake up by the earlier wait-fd.
+
+  $ cat > wait-fd-bad.clj <<'EOF'
+  > (doseq [args [["bad" 1] [99999999999 1] [1 99999999999]]]
+  >   (println (try (apply wait-fd args) (catch :default e (:error e)))))
+  > (let [ch (chan)]
+  >   (try (wait-fd "bad" 2) (catch :default e nil))
+  >   (take! ch))
+  > EOF
+  $ clozy run wait-fd-bad.clj
+  :TypeMismatch
+  :TypeMismatch
+  :TypeMismatch
+  error: Deadlock
+  [1]
